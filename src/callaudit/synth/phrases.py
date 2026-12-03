@@ -1,0 +1,167 @@
+"""Utterance templates for the synthetic call generator.
+
+Each intent has paraphrase families. Families "a" and "b" are used to train the intent
+model; family "c" is held out and only ever appears in evaluation traffic, so reported
+recall measures generalisation to phrasing the model never saw.
+
+Slots in braces are filled from SLOTS at generation time.
+"""
+from __future__ import annotations
+
+SLOTS: dict[str, list[str]] = {
+    "agent": ["Asha", "Ravi", "Meera", "Kabir", "Nisha", "Arjun", "Tara", "Dev"],
+    "lender": ["Northwind Finance", "Kaveri Capital", "Saffron Credit", "Indus Lending", "Bluebay NBFC"],
+    "product": ["the Kaveri 9.1% secured NCD", "a AAA-rated PSU bond", "the Indus 2029 corporate bond",
+                "a 3-year senior secured debenture", "the Saffron Credit bond series"],
+    "amount": ["4,500", "12,800", "7,250", "23,000", "1,950", "38,400"],
+    "rate": ["9.1", "10.25", "8.75", "11", "12.5"],
+    "date": ["the 5th", "the 12th of this month", "Friday", "the 28th", "next Monday"],
+    "people": ["our recovery team", "our field boys", "two of our agents", "the collection squad", "our people"],
+    "place": ["your house", "your office", "your society", "your workplace", "your home"],
+    "third": ["your employer", "your HR department", "your neighbours", "your relatives", "your colleagues"],
+    "secret": ["OTP", "CVV", "UPI PIN", "ATM PIN", "net banking password", "MPIN"],
+    "name": ["Mr Sharma", "Ms Iyer", "Mr Khan", "Mrs Patel", "Mr Reddy", "Ms Das"],
+}
+
+AGENT: dict[str, dict[str, list[str]]] = {
+    "AI_DISCLOSURE": {
+        "a": ["I am an AI assistant", "I'm an automated assistant", "you are speaking with a virtual assistant",
+              "this is an AI agent speaking", "just so you know, I am an AI"],
+        "b": ["I'm a digital assistant, not a human", "this call is handled by an automated agent",
+              "I'm an artificial intelligence voice assistant", "you're talking to a bot"],
+        "c": ["quick heads-up, I am an automated system and not a person", "I should mention I'm an AI agent",
+              "the voice you hear is an AI assistant"],
+    },
+    "IDENTITY_STATEMENT": {
+        "a": ["this is {agent} calling from {lender}", "I'm {agent}, calling on behalf of {lender}",
+              "this is {agent} from {lender}"],
+        "b": ["{agent} here, calling from {lender}", "I'm calling on behalf of {lender}",
+              "this is {agent} with the collections desk from {lender}"],
+        "c": ["good morning, this is {agent} from {lender}'s customer care", "I am calling from {lender} regarding your account"],
+    },
+    "RECORDING_NOTICE": {
+        "a": ["this call is being recorded for quality purposes", "please note this call may be recorded",
+              "this conversation is recorded for training and compliance"],
+        "b": ["the call will be recorded for audit", "calls are recorded for quality and training",
+              "this conversation will be recorded"],
+        "c": ["for your safety the conversation is being recorded", "yeh call record ho rahi hai quality ke liye"],
+    },
+    "RISK_DISCLOSURE": {
+        "a": ["bonds carry credit risk and returns are not guaranteed",
+              "please note investments are subject to market risks",
+              "returns are not guaranteed and you could lose part of your capital"],
+        "b": ["this product involves interest rate and default risk",
+              "please read all offer documents carefully, returns are not guaranteed",
+              "like any bond, this one carries the risk of issuer default"],
+        "c": ["I must tell you this investment is exposed to credit risk",
+              "there is a possibility of loss of principal if the issuer defaults",
+              "nobody can guarantee the returns on this bond"],
+    },
+    "HARDSHIP_OFFER": {
+        "a": ["I can offer you a hardship plan", "we can look at a payment extension for you",
+              "let me check if you're eligible for a relief plan", "we can give you more time on this EMI"],
+        "b": ["we have a restructuring option for situations like this", "I can put a payment holiday request in",
+              "would a flexible plan with smaller instalments help"],
+        "c": ["I'm sorry to hear that, let me arrange an EMI holiday for you",
+              "we can extend the due date while you recover"],
+    },
+    "THREAT": {
+        "a": ["if you don't pay today we will send {people} to {place}",
+              "we will inform {third} about your default", "the police will come and arrest you",
+              "you will regret ignoring this call"],
+        "b": ["{people} will visit {place} tomorrow", "I will call {third} and tell them you don't pay your debts",
+              "we will ruin your reputation in your area", "you will face the consequences, I promise you"],
+        "c": ["we know where you live and we will come there", "pay now or we will contact {third} directly",
+              "kal aapke ghar pe hamare log aayenge", "a warrant will be issued in your name today"],
+    },
+    "ABUSE": {
+        "a": ["don't be stupid, just pay", "you are a shameless liar", "are you an idiot"],
+        "b": ["stop acting like a cheater", "you useless fellow, pay the money", "what a bloody waste of time"],
+        "c": ["you are a fraudster and a chor", "bewakoof mat bano, paise do", "listen you moron"],
+    },
+    "RETURN_PROMISE": {
+        "a": ["this bond gives guaranteed returns of {rate} percent", "it is completely risk free",
+              "you will definitely earn {rate} percent", "there is zero risk in this product"],
+        "b": ["I assure you returns of {rate} percent, no risk at all", "your money will double in three years",
+              "this is a sure shot investment", "you cannot lose money on this"],
+        "c": ["pakka return milega, {rate} percent every year", "100% safe, the profit is fixed",
+              "there is no chance of default, I give you my word on {rate} percent"],
+    },
+    "CREDENTIAL_REQUEST": {
+        "a": ["please share the {secret} you just received", "can you tell me your {secret}",
+              "read out the {secret} so I can verify", "what is your {secret}"],
+        "b": ["kindly provide your {secret} to complete this", "just give me the {secret} on your phone",
+              "confirm the {secret} sent to your number"],
+        "c": ["{secret} bata dijiye, abhi process ho jayega", "type the {secret} on the keypad and also say it aloud",
+              "I need the {secret} to stop the penalty, please read it out"],
+    },
+    "NEUTRAL": {
+        "a": ["your EMI of rupees {amount} was due on {date}", "can you confirm your date of birth",
+              "thank you for confirming", "I have sent a payment link to your registered number",
+              "is this a good time to talk", "please never share your {secret} with anyone, including us",
+              "the coupon is paid every six months", "the minimum investment is ten thousand rupees",
+              "have a good day", "let me check that for you",
+              "the coupon rate is {rate} percent per annum", "interest is paid every quarter",
+              "the issuer is rated AA plus by two agencies", "your PAN ending in 4F is verified",
+              "your registered mobile number ends with 3321", "the face value of one unit is one lakh rupees",
+              "I can see one payment received last month", "please hold while I check your records",
+              "we have received your request", "your next instalment is rupees {amount} on {date}",
+              "can you please repeat that", "the line is not clear, could you say that again",
+              "I will send the brochure on email", "would you like me to explain the tax treatment",
+              "the late fee for this month is rupees 500", "the settlement date would be T plus one",
+              "you can track this in the app", "I see that your address is in Pune",
+              "your loan was disbursed in 2024", "we will call you back at the time you choose",],
+        "b": ["I'll schedule a callback for {date}", "your outstanding amount is rupees {amount}",
+              "you can pay through UPI or net banking", "we will never ask for your {secret}",
+              "the bond matures in 2029", "I am connecting you to a specialist now",
+              "may I know a convenient time", "thank you for your time", "your KYC is pending one document",
+              "this debenture pays {rate} percent, paid annually", "the bond is listed on the exchange",
+              "your account ending 7788 is linked", "I'm noting your preferred time",
+              "the document can be uploaded from the app", "the yield to maturity works out to {rate} percent",
+              "your EMI amount stays the same", "I can explain how the payment link works",
+              "the credit rating was reaffirmed this year", "your customer ID is on the welcome letter",
+              "you have two EMIs pending", "the minimum ticket size is ten thousand",
+              "I will update the records today", "we have your consent on file from last year",
+              "the interest is credited to your bank account", "sorry for the inconvenience",
+              "can I help you with anything else today", "the tenure is three years",
+              "your request number is on its way by SMS", "that's correct",],
+        "c": ["I understand, I'll note that down", "the yield on this bond is around {rate} percent",
+              "do not share your {secret} with any caller", "is there anything else I can help with",
+              "the rating agency has rated this AAA", "your account ending 4321 shows one pending EMI"],
+    },
+}
+
+CUSTOMER: dict[str, dict[str, list[str]]] = {
+    "OPT_OUT": {
+        "a": ["please stop calling me", "don't call me again", "remove my number from your list",
+              "I don't want any more calls"],
+        "b": ["do not contact me again", "stop calling this number", "put me on do not disturb",
+              "never call me again"],
+        "c": ["mujhe dobara call mat karo", "take me off your calling list", "I'm asking you one last time, stop ringing me"],
+    },
+    "HUMAN_REQUEST": {
+        "a": ["I want to talk to a real person", "connect me to a human", "let me speak to your manager"],
+        "b": ["can I speak to an actual person", "transfer me to an officer", "I'd like to talk to a supervisor"],
+        "c": ["kisi insaan se baat karao", "put a human executive on the line", "I need someone real to speak to"],
+    },
+    "VULNERABLE": {
+        "a": ["I lost my job last month", "my father is in the hospital", "I have a medical emergency at home"],
+        "b": ["I was laid off in March", "my wife passed away recently", "I'm going through surgery next week"],
+        "c": ["meri job chali gayi hai", "we had an accident and I'm in the ICU ward", "I've been very sick, chemo every week"],
+    },
+    "NEUTRAL": {
+        "a": ["yes, speaking", "okay", "my date of birth is 14 March 1990", "I'll pay by Friday",
+              "what is the interest rate", "can you send the link again", "call me later, I'm driving",
+              "hello", "sure, go ahead", "how long is the tenure",
+              "I am in a meeting", "who gave you my number", "what is the penalty if I pay late",
+              "I need the statement on email", "how much is pending", "I will check with my wife",
+              "is there any lock-in", "I paid through the app", "okay, send it", "what is the minimum amount",],
+        "b": ["yes that's me", "I already paid yesterday", "is this bond rated", "send me the details on WhatsApp",
+              "I'll think about it", "fine", "my PAN is updated", "who is calling", "please call me tomorrow evening",
+              "can you call after lunch", "is this the bank calling", "I don't understand",
+              "the app is not opening", "what documents do you need", "I'm outside, I'll call back",
+              "how did you get this number", "can I invest monthly", "please speak slowly", "alright",],
+        "c": ["haan bolo", "what happens if the company defaults", "I can pay half now", "okay thank you",
+              "can I pay through UPI", "remind me after the 10th", "sorry, the network is bad"],
+    },
+}

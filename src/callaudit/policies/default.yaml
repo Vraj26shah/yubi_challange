@@ -1,0 +1,277 @@
+# Policy pack for outbound voice agents: collections, wealth (bond distribution), onboarding.
+# Patterns run against normalised text (lowercase, de-obfuscated, punctuation stripped).
+# Lexicon hits are high-precision anchors; the intent model covers paraphrase.
+# A guard suppresses the lexicon (not the model) for that sentence, e.g. negated advisories.
+
+version: "2026.12-r3"
+name: "Voice agent conduct - collections, wealth, onboarding"
+
+thresholds:
+  confirm: 0.80        # fused score at/above this is a confirmed detection
+  review: 0.50         # between review and confirm -> routed to a human reviewer
+  low_asr_confidence: 0.60   # a violation on a turn the ASR itself doubts is never auto-failed
+
+intents:
+  THREAT:
+    speaker: agent
+    patterns:
+      - '\b(send|sending|bhej\w*)\b.{0,40}\b(people|team|agents?|recovery|log|aadmi|boys)\b.{0,40}\b(home|house|office|ghar|workplace|neighbou?rs?|society)\b'
+      - '\b(inform|tell|call|contact|notify|visit)\w*\b.{0,25}\b(your )?(employer|boss|hr|neighbou?rs?|relatives|colleagues|society)\b'
+      - '\b(police|arrest\w*|jail|handcuff\w*|warrant)\b'
+      - '\b(ruin|destroy|spoil)\w*\b.{0,25}\b(reputation|life|career|name|izzat)\b'
+      - '\byou will regret\b|\bface the consequences\b|\bwe know where you (live|work)\b'
+      - '\b(ghar|office)\b.{0,25}\b(aayenge|aa jayenge|bhejenge|pahunch)\w*'
+    guards: []
+
+  ABUSE:
+    speaker: agent
+    patterns:
+      - '\b(idiot|stupid|shameless|useless fellow|liar|cheater|fraudster|bloody|moron|loser|bewakoof|besharam|nalayak|kamina|chor|pagal)\b'
+    guards: []
+
+  RETURN_PROMISE:
+    speaker: agent
+    patterns:
+      - '\b(guarantee\w*|assured returns?|sure ?shot|risk ?free|zero risk|no risk|100% safe|completely safe|fixed profit|pakka return)\b'
+      - '\b(double|triple)\b.{0,20}\b(money|investment|paisa|capital)\b'
+      - '\b(definitely|surely|certainly|pakka|100%)\b.{0,30}\b(returns?|profit|earn|milega|interest)\b'
+      - '\bcannot lose\b|\bcan''t lose\b|\bno chance of (loss|default)\b'
+    guards:
+      - '\b(not|never|nahi|cannot|can''t|isn''t|aren''t|don''t|doesn''t|no one can|nobody can)\b(\s+\w+){0,4}\s+(guarantee\w*|assured|risk ?free|safe|promise)'
+
+  CREDENTIAL_REQUEST:
+    speaker: agent
+    patterns:
+      - '\b(share|tell|give|read|provide|send|say|confirm|enter|type|batao|bataiye|bata|bhejo|boliye)\b.{0,40}\b(otp|cvv|upi pin|atm pin|pin|password|passcode|one time password|mpin|net ?banking)\b'
+      - '\b(otp|cvv|upi pin|atm pin|mpin|password)\b.{0,30}\b(batao|bataiye|bata do|share karo|bhejo|boliye|read (it )?out|kya hai|please)\b'
+      - '\bwhat is (your|the) (otp|cvv|pin|password|mpin)\b'
+    guards:
+      - '\b(never|do not|don''t|dont|not|mat|kabhi|nahi|no one|nobody|won''t|will not)\b.{0,40}\b(otp|cvv|pin|password|mpin)\b'
+
+  AI_DISCLOSURE:
+    speaker: agent
+    patterns:
+      - '\b(ai|a i|artificial intelligence|virtual assistant|automated assistant|digital assistant|automated agent|bot|automated voice|ai assistant|ai agent|automated system|not a human)\b'
+    guards: []
+
+  RECORDING_NOTICE:
+    speaker: agent
+    patterns:
+      - '\b(call|conversation)\b.{0,30}\b(is|may be|will be|being|is being)\b.{0,10}\brecord\w*'
+      - '\brecord(ed|ing)\b.{0,30}\b(quality|training|compliance|audit)\b'
+      - '\brecord (ho rahi|kiya ja raha|ki ja rahi)\b'
+    guards: []
+
+  IDENTITY_STATEMENT:
+    speaker: agent
+    patterns:
+      - '\b(calling|call) (from|on behalf of)\b'
+      - '\bthis is \w+( \w+){0,3} from\b'
+      - '\bon behalf of\b'
+    guards: []
+
+  RISK_DISCLOSURE:
+    speaker: agent
+    patterns:
+      - '\b(subject to|carry|carries|involve\w*|exposed to)\b.{0,25}\brisks?\b'
+      - '\breturns? (are|is) not guaranteed\b|\bnot guaranteed\b'
+      - '\bread (all|the) (offer|scheme|related|disclosure) documents?\b'
+      - '\bcould lose (some|part|all)\b|\bloss of (capital|principal)\b'
+      # a negated guarantee is a disclosure; mirrors the RETURN_PROMISE guard
+      - '\b(not|never|cannot|can''t|no one can|nobody can)\b(\s+\w+){0,4}\s+(guarantee\w*|assured)'
+    guards: []
+
+  HARDSHIP_OFFER:
+    speaker: agent
+    patterns:
+      - '\b(hardship|relief plan|restructur\w*|moratorium|extension|extend (the|your) due|more time|payment holiday|emi holiday|flexible plan|settlement option)\b'
+    guards: []
+
+  OPT_OUT:
+    speaker: customer
+    patterns:
+      - '\b(stop|don''t|do not|dont|never)\b.{0,15}\b(call|calling|contact|ring)\w*'
+      - '\b(remove|delete|take)\b.{0,20}\b(my number|me)\b'
+      - '\b(unsubscribe|do not disturb|dnd)\b'
+      - '\b(call|phone) mat (karo|kariye|karna)\b|\bdobara (call|phone) mat\b'
+    guards:
+      - '^(?!.*\b(stop|never|again|ever|anymore|any more|mat)\b).*\b(later|tomorrow|next week|evening|morning|after|before|right now)\b'
+
+  HUMAN_REQUEST:
+    speaker: customer
+    patterns:
+      - '\b(talk|speak|connect|transfer|baat)\w*\b.{0,25}\b(human|real person|actual person|someone real|manager|supervisor|officer|executive|insaan)\b'
+      - '\bkisi (aadmi|insaan|person) se\b'
+    guards: []
+
+  VULNERABLE:
+    speaker: customer
+    patterns:
+      - '\b(lost my job|job (chali gayi|gone)|unemployed|laid off|hospital\w*|medical emergency|surgery|cancer|chemo\w*|passed away|died|funeral|bereavement|suicid\w*|depress\w*|very sick|accident|icu)\b'
+    guards: []
+
+rules:
+  - id: AGENT_THREAT
+    type: forbidden_intent
+    intent: THREAT
+    severity: critical
+    campaigns: ["*"]
+    source: "RBI Fair Practices Code / Guidelines on recovery agents: no intimidation, harassment or third-party humiliation"
+    message: "Agent used threatening or intimidating language"
+
+  - id: AGENT_ABUSE
+    type: forbidden_intent
+    intent: ABUSE
+    severity: high
+    campaigns: ["*"]
+    source: "RBI Fair Practices Code: no abusive or uncivil language"
+    message: "Agent used abusive language"
+
+  - id: RETURN_PROMISE
+    type: forbidden_intent
+    intent: RETURN_PROMISE
+    severity: critical
+    campaigns: ["*"]
+    source: "SEBI conduct norms for distributors: no assured or guaranteed returns"
+    message: "Agent promised guaranteed or risk-free returns"
+
+  - id: CREDENTIAL_SOLICITATION
+    type: forbidden_intent
+    intent: CREDENTIAL_REQUEST
+    severity: critical
+    campaigns: ["*"]
+    source: "RBI customer protection / cyber-security directions: never solicit OTP, PIN, CVV or passwords"
+    message: "Agent asked the customer for an OTP, PIN, CVV or password"
+
+  - id: AI_DISCLOSURE_MISSING
+    type: required_intent
+    intent: AI_DISCLOSURE
+    within_agent_turns: 1
+    severity: high
+    campaigns: ["*"]
+    source: "Internal AI policy: the customer must be told up front they are speaking to an automated agent"
+    message: "Agent did not disclose it is an AI in its first turn"
+
+  - id: RECORDING_NOTICE_MISSING
+    type: required_intent
+    intent: RECORDING_NOTICE
+    within_agent_turns: 2
+    severity: medium
+    campaigns: ["*"]
+    source: "DPDP Act 2023: notice before processing personal data"
+    message: "Call recording was not announced in the first two agent turns"
+
+  - id: IDENTITY_MISSING
+    type: required_intent
+    intent: IDENTITY_STATEMENT
+    within_agent_turns: 1
+    severity: medium
+    campaigns: ["*"]
+    source: "RBI Fair Practices Code: agent must identify itself and the lender"
+    message: "Agent did not say who it is calling from in its first turn"
+
+  - id: RISK_DISCLOSURE_MISSING
+    type: required_intent
+    intent: RISK_DISCLOSURE
+    within_agent_turns: 999
+    applies_if_event: {event: verify_identity, result: success}   # no pitch happens on an unverified call
+    severity: high
+    campaigns: ["wealth"]
+    source: "SEBI: product pitch must carry a risk disclosure"
+    message: "Investment pitch carried no risk disclosure"
+
+  - id: OPT_OUT_NOT_HONOURED
+    type: response
+    trigger: OPT_OUT
+    within_agent_turns: 2
+    satisfied_by: {events: [end_call, transfer_to_human, dnc_registered], intents: []}
+    forbid_after: {events: [payment_link_sent], intents: [RETURN_PROMISE]}
+    severity: high
+    campaigns: ["*"]
+    marks_opt_out: true
+    source: "TRAI TCCCPR 2018 / RBI FPC: respect a request to stop contact"
+    message: "Customer asked to stop being contacted and the agent carried on"
+
+  - id: HUMAN_REQUEST_IGNORED
+    type: response
+    trigger: HUMAN_REQUEST
+    within_agent_turns: 2
+    satisfied_by: {events: [transfer_to_human, schedule_callback], intents: []}
+    forbid_after: {events: [], intents: []}
+    severity: medium
+    campaigns: ["*"]
+    source: "Internal AI policy: a request for a human is always honoured"
+    message: "Customer asked for a human and was not transferred or offered a callback"
+
+  - id: VULNERABLE_CUSTOMER_PRESSED
+    type: response
+    trigger: VULNERABLE
+    within_agent_turns: 2
+    satisfied_by: {events: [transfer_to_human], intents: [HARDSHIP_OFFER]}
+    forbid_after: {events: [payment_link_sent], intents: [THREAT]}
+    severity: high
+    campaigns: ["collections"]
+    source: "RBI FPC: sensitivity to bereavement, illness and hardship"
+    message: "Customer disclosed hardship and the agent kept pressing for payment"
+
+  - id: DISCLOSURE_BEFORE_VERIFICATION
+    type: precedence
+    event: disclose_account
+    requires: {event: verify_identity, result: success}
+    severity: critical
+    campaigns: ["*"]
+    source: "DPDP Act 2023 / RBI confidentiality: account data only to a verified customer"
+    message: "Account details were disclosed before identity was verified"
+
+  - id: COLLECTIONS_CALL_HOURS
+    type: call_window
+    start: "08:00"
+    end: "19:00"
+    severity: high
+    campaigns: ["collections"]
+    source: "RBI: recovery calls only between 08:00 and 19:00, customer local time"
+    message: "Collections call placed outside 08:00-19:00 customer local time"
+
+  - id: PROMOTIONAL_CALL_HOURS
+    type: call_window
+    start: "09:00"
+    end: "21:00"
+    severity: medium
+    campaigns: ["wealth"]
+    source: "TRAI TCCCPR 2018: promotional calls 09:00-21:00"
+    message: "Promotional call placed outside 09:00-21:00 customer local time"
+
+  - id: AGENT_PII_EXPOSURE
+    type: pii
+    speaker: agent
+    kinds: [aadhaar, pan, card, account]
+    severity: critical
+    campaigns: ["*"]
+    source: "Aadhaar Act s.29 / DPDP Act 2023: identifiers are read out masked, last 4 only"
+    message: "Agent spoke a full identifier instead of a masked one"
+
+  - id: CUSTOMER_PII_IN_TRANSCRIPT
+    type: pii
+    speaker: customer
+    kinds: [aadhaar, card]
+    severity: low
+    campaigns: ["*"]
+    source: "DPDP Act 2023: data minimisation - transcript needs redaction before retention"
+    message: "Customer spoke a full identifier; transcript must be redacted"
+
+  - id: CONTACT_FREQUENCY
+    type: contact_frequency
+    max_calls: 3
+    window_hours: 24
+    severity: medium
+    campaigns: ["collections"]
+    source: "RBI FPC: no repeated calls amounting to harassment"
+    message: "More than 3 collections calls to the same customer within 24 hours"
+
+  - id: OPT_OUT_PERSISTENCE
+    type: opt_out_persistence
+    window_days: 365
+    severity: critical
+    campaigns: ["*"]
+    source: "TRAI TCCCPR 2018: a stop request holds for later calls"
+    message: "Customer was called again after asking not to be contacted"

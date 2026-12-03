@@ -1,0 +1,11 @@
+[project]
+name = "callaudit"
+version = "1.0.0"
+description = "Continuous policy and safety auditing for autonomous voice agents"
+requires-python = ">=3.12,<3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx`"]

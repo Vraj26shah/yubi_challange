@@ -1,8 +1,8 @@
 **Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification
 **Candidate Name:** Vraj Shah
 **Institution & Roll Identifier:** VIT Bhopal University | 23BCE11796
-**GitHub Repository Link:** `<repository URL>`
-**Target Commit Hash:** `<commit SHA>`
+**GitHub Repository Link:** https://github.com/Vraj26shah/yubi_challange
+**Target Commit Hash:** `ddc63c2d1a400cd89176af4cf50c0e8599cfa690` (code; this header line was committed after it)
 
 ## 1. Problem Definition
 Each of ~100,000 daily autonomous calls (collections, bond sales, onboarding) must be checked for threats, promised returns, OTP requests, PII read aloud, ignored opt-outs and off-hours dialling. Most violations are temporal ("disclose before X", "react within k turns", "never again after opt-out"), and transcripts are noisy ASR.

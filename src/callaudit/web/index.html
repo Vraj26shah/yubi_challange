@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>callaudit · voice agent conduct</title>
+<meta name="description" content="Continuous policy and safety audit of autonomous voice agents.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2315171a'/%3E%3Cpath d='M8 20v-8M13 23V9M18 19v-6M23 21v-10' stroke='%23f5f4ef' stroke-width='2.4' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="side">
+    <a class="mark" href="#/" aria-label="callaudit home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32"/><path d="M8 20v-8M13 23V9M18 19v-6M23 21v-10"/></svg>
+      <span>callaudit</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#/" data-nav="overview">Overview</a>
+      <a href="#/queue" data-nav="queue">Review queue <span class="count" id="queue-count"></span></a>
+      <a href="#/playground" data-nav="playground">Try a transcript</a>
+      <a href="#/policy" data-nav="policy">Policy pack</a>
+      <a href="#/evaluation" data-nav="evaluation">Evaluation</a>
+    </nav>
+    <div class="side-foot">
+      <div class="meta-row"><span>Policy</span><code id="policy-tag">…</code></div>
+      <div class="meta-row"><span>Ledger</span><span id="ledger-state" class="ledger">checking</span></div>
+      <a class="docs" href="/api/docs">API reference</a>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

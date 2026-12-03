@@ -1,0 +1,6 @@
+services:
+  callaudit:
+    build: .
+    image: callaudit:1.0.0
+    ports:
+      - "8000:8000"

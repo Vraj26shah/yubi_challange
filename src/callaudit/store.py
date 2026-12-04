@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS findings (
     message TEXT, turn_index INTEGER, evidence TEXT, score REAL
 );
 CREATE INDEX IF NOT EXISTS ix_findings_call ON findings(call_id);
-CREATE INDEX IF NOT EXISTS ix_findings_rule ON findings(rule_id);
+CREATE INDEX IF NOT EXISTS ix_findings_rule_call ON findings(rule_id, call_id);
 CREATE TABLE IF NOT EXISTS ledger (
     seq        INTEGER PRIMARY KEY,
     call_id    TEXT NOT NULL,
@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS ledger (
     body       TEXT NOT NULL,
     prev_hash  TEXT NOT NULL,
     entry_hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ledger_call ON ledger(call_id, seq);
+CREATE TABLE IF NOT EXISTS batches (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    at      TEXT NOT NULL,
+    source  TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    report  TEXT NOT NULL
 );
 """
 
@@ -168,18 +176,21 @@ class Store:
     # ------------------------------------------------------------ integrity
 
     def verify_chain(self) -> dict[str, Any]:
+        """One pass over the chain, O(n): each call's latest verdict is collected on the way."""
         prev, n = GENESIS, 0
-        for r in self._db.execute("SELECT * FROM ledger ORDER BY seq"):
+        latest: dict[str, str] = {}
+        for seq, call_id, kind, body, prev_hash, entry_hash in self._db.execute(
+                "SELECT seq, call_id, kind, body, prev_hash, entry_hash FROM ledger ORDER BY seq"):
             n += 1
-            if r["prev_hash"] != prev or r["entry_hash"] != _entry_hash(prev, r["seq"], r["call_id"], r["kind"], r["body"]):
-                return {"ok": False, "entries": n, "broken_at": r["seq"]}
-            prev = r["entry_hash"]
+            if prev_hash != prev or entry_hash != _entry_hash(prev, seq, call_id, kind, body):
+                return {"ok": False, "entries": n, "broken_at": seq}
+            prev = entry_hash
+            latest[call_id] = body
         # the ledger must also agree with the live tables
-        for r in self._db.execute("SELECT call_id, verdict FROM calls"):
-            last = self._db.execute("SELECT body FROM ledger WHERE call_id=? ORDER BY seq DESC LIMIT 1",
-                                    (r["call_id"],)).fetchone()
-            if last is None or json.loads(last["body"])["verdict"] != r["verdict"]:
-                return {"ok": False, "entries": n, "mismatch": r["call_id"]}
+        for call_id, verdict in self._db.execute("SELECT call_id, verdict FROM calls"):
+            body = latest.get(call_id)
+            if body is None or json.loads(body)["verdict"] != verdict:
+                return {"ok": False, "entries": n, "mismatch": call_id}
         return {"ok": True, "entries": n, "head": prev}
 
     # ------------------------------------------------------------ reads
@@ -197,6 +208,18 @@ class Store:
                 out.append(CallMeta(r[0], r[1], r[2], datetime.fromisoformat(r[3]),
                                     Certainty(r[4]) if r[4] else None))
         return out
+
+    def log_batch(self, source: str, report: dict, seconds: float) -> None:
+        """Operational log of ingests for the dashboard; not part of the verdict ledger."""
+        with self._lock:
+            self._db.execute("INSERT INTO batches(at, source, seconds, report) VALUES (?,?,?,?)",
+                             (datetime.now().astimezone().isoformat(timespec="seconds"), source[:120],
+                              round(seconds, 3), json.dumps(report)))
+
+    def list_batches(self, limit: int = 20) -> list[dict]:
+        rows = self._db.execute("SELECT id, at, source, seconds, report FROM batches ORDER BY id DESC LIMIT ?",
+                                (int(limit),))
+        return [{"id": r[0], "at": r[1], "source": r[2], "seconds": r[3], **json.loads(r[4])} for r in rows]
 
     def count(self) -> int:
         return self._db.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
@@ -238,7 +261,8 @@ class Store:
             where.append("c.max_severity = ?")
             args.append(severity)
         if rule:
-            where.append("EXISTS (SELECT 1 FROM findings f WHERE f.call_id = c.call_id AND f.rule_id = ?)")
+            # evaluated once (a correlated EXISTS rescans the rule's findings per call: O(n^2) at 100k)
+            where.append("c.call_id IN (SELECT call_id FROM findings WHERE rule_id = ?)")
             args.append(rule)
         if q:
             where.append("(c.call_id LIKE ? OR c.customer_id LIKE ?)")

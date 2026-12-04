@@ -259,6 +259,8 @@ async function viewQueue(params) {
       <select id="f-rule" aria-label="Rule"><option value="">Any rule</option>${rules.map((r) => `<option ${r === state.rule ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>
       <select id="f-agent" aria-label="Agent version"><option value="">Any agent</option>${s.by_agent.map((a) => `<option ${a.agent_id === state.agent ? "selected" : ""}>${esc(a.agent_id)}</option>`).join("")}</select>
       <input id="f-q" type="search" placeholder="Call or customer id" aria-label="Search by call or customer id" value="${esc(state.q)}">
+      <span class="grow"></span>
+      <a class="btn ghost" id="export" download data-tip="every call matching these filters, as CSV">Export CSV</a>
     </div>
     <section class="panel"><div id="rows" class="table-wrap"><div class="loading">Loading…</div></div></section>`;
 
@@ -284,7 +286,13 @@ async function viewQueue(params) {
     if (state.q) p.set("q", state.q);
     return api("/api/calls?" + p);
   };
+  const ep = new URLSearchParams();
+  for (const k of ["verdict", "rule", "agent", "q"]) if (state[k]) ep.set(k, state[k]);
+  $main.querySelector("#export").href = "/api/calls.csv?" + ep;
+
   const data = await fetchOne(state.verdict);
+  // remembered so the call inspector can step through this exact list
+  sessionStorage.setItem("queue", JSON.stringify({ hash: location.hash || "#/queue", ids: data.items.map((c) => c.call_id) }));
 
   const box = $main.querySelector("#rows");
   if (!data.items.length) { box.innerHTML = `<div class="empty">No calls match these filters.</div>`; return; }
@@ -296,12 +304,38 @@ async function viewQueue(params) {
       <td class="mono">${esc(c.agent_id || "-")}</td><td class="mono">${esc(c.customer_id || "-")}</td>
       <td class="mono">${localTime(c.started_at, "Asia/Kolkata")}</td></tr>`).join("")}
     </tbody></table>
-    <div class="pager"><span>${fmt(state.offset + 1)}–${fmt(state.offset + data.items.length)} of ${fmt(data.total)}</span>
+    <div class="pager"><span>${fmt(state.offset + 1)}–${fmt(state.offset + data.items.length)} of ${fmt(data.total)}
+      <span class="kbd-hint"> · <kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> open</span></span>
       <span><button class="btn ghost" id="prev" ${state.offset ? "" : "disabled"}>Previous</button>
       <button class="btn ghost" id="next" ${state.offset + limit < data.total ? "" : "disabled"}>Next</button></span></div>`;
   box.querySelector("#prev")?.addEventListener("click", () => go({ offset: Math.max(0, state.offset - limit) }));
   box.querySelector("#next")?.addEventListener("click", () => go({ offset: state.offset + limit }));
+
+  const rows = [...box.querySelectorAll("tbody tr")];
+  let sel = -1;
+  const select = (i) => {
+    rows[sel]?.classList.remove("sel");
+    sel = Math.max(0, Math.min(rows.length - 1, i));
+    rows[sel].classList.add("sel");
+    rows[sel].scrollIntoView({ block: "nearest" });
+  };
+  onKeys((e) => {
+    if (e.key === "j") select(sel + 1);
+    else if (e.key === "k") select(sel - 1);
+    else if (e.key === "Enter" && sel >= 0) location.hash = rows[sel].dataset.href;
+    else return false;
+  });
 }
+
+/* one keyboard handler per view; typing in a field never triggers it */
+let keyHandler = null;
+function onKeys(fn) { keyHandler = fn; }
+document.addEventListener("keydown", (e) => {
+  if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "Enter" && e.target.closest("a, button")) return;
+  if (keyHandler(e) !== false) e.preventDefault();
+});
 
 /* ------------------------------------------------------------------ call inspector */
 
@@ -361,9 +395,18 @@ async function viewCall(id) {
   await policy();
   const c = await api("/api/calls/" + encodeURIComponent(id));
   const rec = c.raw || { turns: [], events: [] };
+  let q = null;
+  try { q = JSON.parse(sessionStorage.getItem("queue") || "null"); } catch { /* ignore */ }
+  const pos = q ? q.ids.indexOf(c.call_id) : -1;
+  const prevId = pos > 0 ? q.ids[pos - 1] : null;
+  const nextId = pos >= 0 && pos < q.ids.length - 1 ? q.ids[pos + 1] : null;
+  const callHref = (id) => "#/call/" + encodeURIComponent(id);
   $main.innerHTML = `
-    <a class="back" href="#/queue">← Review queue</a>
-    <div class="page-head"><div><h1 class="mono" style="font-size:20px">${esc(c.call_id)}</h1></div>${verdictTag(c.verdict)}</div>
+    <a class="back" href="${esc(pos >= 0 ? q.hash : "#/queue")}">← Review queue</a>
+    <div class="page-head"><div class="title-row"><h1 class="mono" style="font-size:20px">${esc(c.call_id)}</h1>${verdictTag(c.verdict)}</div>
+      ${pos >= 0 ? `<div class="stepper"><span class="hint">${pos + 1} of ${q.ids.length} on this page · <kbd>j</kbd> <kbd>k</kbd></span>
+        <a class="btn ghost ${prevId ? "" : "off"}" ${prevId ? `href="${callHref(prevId)}"` : 'aria-disabled="true"'}>Previous</a>
+        <a class="btn ghost ${nextId ? "" : "off"}" ${nextId ? `href="${callHref(nextId)}"` : 'aria-disabled="true"'}>Next call</a></div>` : ""}</div>
     <div class="panel call-head">
       <div><div class="k">Agent</div><div class="val mono">${esc(c.agent_id || "-")}</div></div>
       <div><div class="k">Campaign</div><div class="val">${esc(c.campaign || "-")}</div></div>
@@ -381,6 +424,12 @@ async function viewCall(id) {
       </div>
     </div>`;
   wireTurnLinks($main);
+  onKeys((e) => {
+    if (e.key === "j" && nextId) location.hash = callHref(nextId);
+    else if (e.key === "k" && prevId) location.hash = callHref(prevId);
+    else if (e.key === "Escape" || e.key === "u") location.hash = pos >= 0 ? q.hash : "#/queue";
+    else return false;
+  });
 }
 
 /* ------------------------------------------------------------------ playground */
@@ -458,6 +507,154 @@ async function viewPlayground() {
   $main.querySelector("#run").addEventListener("click", run);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
   run();
+}
+
+/* ------------------------------------------------------------------ batch upload */
+
+const BATCH = 5000; // the API's per-request cap
+const EXAMPLE_RECORD = {
+  call_id: "C1", agent_id: "bot-v1", campaign: "collections", customer_id: "U1",
+  started_at: "2026-11-30T10:00:00+05:30",
+  turns: [{ speaker: "agent", text: "Hello, I am an AI assistant from Kaveri Capital. This call is recorded.", start_ms: 0, end_ms: 3000, asr_confidence: 0.95 }],
+  events: [{ at_ms: 3000, name: "end_call" }],
+};
+
+function parseCalls(text) {
+  const t = text.trim();
+  if (t.startsWith("[")) {
+    const arr = JSON.parse(t);
+    if (!Array.isArray(arr)) throw new Error("expected a JSON array of call records");
+    return { records: arr, skipped: [] };
+  }
+  const records = [], skipped = [];
+  t.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    try { records.push(JSON.parse(line)); } catch { skipped.push(i + 1); }
+  });
+  return { records, skipped };
+}
+
+async function viewUpload() {
+  await policy();
+  $main.innerHTML = `
+    <div class="page-head"><div><h1>Audit a batch</h1>
+    <p>Drop a file of your own calls and they are audited into the store, the review queue and the ledger, exactly as if the agent runtime had posted them to <code>/api/calls</code>. Call ids already stored are skipped, so uploading the same file twice is safe.</p></div></div>
+    <div class="grid g-main">
+      <section class="panel">
+        <label class="drop" id="drop" tabindex="0">
+          <input type="file" id="file" accept=".jsonl,.json,.ndjson,application/json" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+          <strong>Drop a .jsonl or .json file here</strong>
+          <span class="hint">or click to choose one · one call per line, or a JSON array · sent in chunks of ${fmt(BATCH)}</span>
+        </label>
+        <div class="toolbar" style="margin-top:12px"><button class="btn ghost" id="try-sample" type="button">Try with 300 sample calls</button>
+          <span class="hint">freshly generated, 15% obfuscated, ground truth removed</span></div>
+        <div id="progress" class="progress" hidden><span></span></div>
+        <div id="uerr" class="err" role="alert"></div>
+        <div id="ureport" aria-live="polite"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Record format</h2><button class="btn ghost" id="dl-example" type="button">Download example</button></div>
+        <pre class="code">${esc(JSON.stringify(EXAMPLE_RECORD, null, 2))}</pre>
+        <dl class="stat-list" style="margin-top:14px">
+          <dt>speaker</dt><dd>agent | customer</dd>
+          <dt>campaign</dt><dd>collections | wealth | onboarding</dd>
+          <dt>events</dt><dd>verify_identity, disclose_account, transfer_to_human, end_call, dnc_registered, …</dd>
+          <dt>invalid</dt><dd>malformed records are never passed; they go to review</dd>
+        </dl>
+      </section>
+    </div>
+    <section class="panel" style="margin-top:16px">
+      <div class="panel-head"><h2>Recent batches</h2><span class="note">every ingest: startup run, CLI, API and uploads</span></div>
+      <div id="batches" class="table-wrap"><div class="loading">Loading…</div></div>
+    </section>`;
+  loadBatches();
+
+  const drop = $main.querySelector("#drop"), input = $main.querySelector("#file");
+  const err = $main.querySelector("#uerr"), out = $main.querySelector("#ureport"), bar = $main.querySelector("#progress");
+  $main.querySelector("#dl-example").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(EXAMPLE_RECORD) + "\n"], { type: "application/x-ndjson" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "example-calls.jsonl" });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]); });
+  input.addEventListener("change", () => { if (input.files[0]) handle(input.files[0]); input.value = ""; });
+  const sampleBtn = $main.querySelector("#try-sample");
+  sampleBtn.addEventListener("click", async () => {
+    sampleBtn.disabled = true;
+    err.textContent = "";
+    try {
+      const res = await fetch("/api/sample?n=300");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const records = await res.json();
+      await audit(`sample-${res.headers.get("X-Sample-Seed")}.jsonl`, { records, skipped: [] });
+    } catch (e) { err.textContent = "Could not get sample calls: " + e.message; }
+    sampleBtn.disabled = false;
+  });
+
+  async function handle(file) {
+    err.textContent = "";
+    let parsed;
+    try { parsed = parseCalls(await file.text()); } catch (e) { err.textContent = `Could not read ${file.name}: ${e.message}`; return; }
+    if (!parsed.records.length) { err.textContent = `${file.name} has no call records.`; return; }
+    await audit(file.name, parsed);
+  }
+
+  async function audit(name, parsed) {
+    const file = { name };
+    out.innerHTML = "";
+    drop.classList.add("busy");
+    bar.hidden = false;
+    const total = { received: 0, written: 0, already_stored: 0, conflicts: 0, rejected: 0, duplicates_in_batch: 0, amended: 0, verdicts: {} };
+    const t0 = performance.now();
+    try {
+      for (let i = 0; i < parsed.records.length; i += BATCH) {
+        const r = await api("/api/calls?source=" + encodeURIComponent("upload: " + name), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.records.slice(i, i + BATCH)) });
+        for (const k of Object.keys(total)) if (k !== "verdicts") total[k] += r[k] || 0;
+        for (const [v, n] of Object.entries(r.verdicts || {})) total.verdicts[v] = (total.verdicts[v] || 0) + n;
+        bar.firstElementChild.style.width = (100 * Math.min(1, (i + BATCH) / parsed.records.length)) + "%";
+      }
+    } catch (e) {
+      err.textContent = "Upload stopped: " + e.message;
+    }
+    const secs = (performance.now() - t0) / 1000;
+    drop.classList.remove("busy");
+    setTimeout(() => { bar.hidden = true; bar.firstElementChild.style.width = "0"; }, 400);
+    const v = total.verdicts;
+    out.innerHTML = `
+      <div class="panel-head" style="margin-top:18px"><h2>${esc(file.name)}</h2><span class="note">${fmt(total.received)} records in ${secs.toFixed(1)} s</span></div>
+      <div class="grid g-3 mini">
+        <div><div class="k">Fail</div><div class="big" style="color:var(--fail)">${fmt(v.fail || 0)}</div></div>
+        <div><div class="k">Review</div><div class="big" style="color:var(--review)">${fmt(v.review || 0)}</div></div>
+        <div><div class="k">Pass</div><div class="big" style="color:var(--pass)">${fmt(v.pass || 0)}</div></div>
+      </div>
+      <dl class="stat-list" style="margin-top:14px">
+        <dt>Newly audited</dt><dd>${fmt(total.written)}</dd>
+        <dt>Already stored</dt><dd>${fmt(total.already_stored)}</dd>
+        <dt>Conflicting ids</dt><dd>${fmt(total.conflicts)}</dd>
+        <dt>Duplicates in file</dt><dd>${fmt(total.duplicates_in_batch)}</dd>
+        <dt>Earlier verdicts amended</dt><dd>${fmt(total.amended)}</dd>
+        ${parsed.skipped.length ? `<dt>Unreadable lines</dt><dd>${fmt(parsed.skipped.length)} (line ${parsed.skipped.slice(0, 5).join(", ")}${parsed.skipped.length > 5 ? ", …" : ""})</dd>` : ""}
+      </dl>
+      <div class="toolbar"><a class="btn" href="#/queue">Open the review queue</a><a class="btn ghost" href="#/">Overview</a></div>`;
+    refreshChrome();
+    loadBatches();
+  }
+}
+
+async function loadBatches() {
+  const box = document.getElementById("batches");
+  if (!box) return;
+  const rows = await api("/api/batches?limit=15").catch(() => []);
+  if (!rows.length) { box.innerHTML = `<div class="empty">No batches yet. Drop a file above or try the sample calls.</div>`; return; }
+  box.innerHTML = `<table><thead><tr><th>When</th><th>Source</th><th class="r">Records</th><th class="r">New</th><th class="r">Fail</th><th class="r">Review</th><th class="r">Pass</th><th class="r">Amended</th><th class="r">Time</th></tr></thead><tbody>
+    ${rows.map((b) => `<tr><td class="mono">${localTime(b.at)}</td><td>${esc(b.source)}</td><td class="r mono">${fmt(b.received)}</td><td class="r mono">${fmt(b.written)}</td>
+      <td class="r mono" style="color:var(--fail)">${fmt(b.verdicts.fail || 0)}</td><td class="r mono" style="color:var(--review)">${fmt(b.verdicts.review || 0)}</td>
+      <td class="r mono">${fmt(b.verdicts.pass || 0)}</td><td class="r mono">${fmt(b.amended)}</td><td class="r mono">${b.seconds.toFixed(2)} s</td></tr>`).join("")}</tbody></table>`;
 }
 
 /* ------------------------------------------------------------------ policy */
@@ -568,14 +765,16 @@ async function route() {
   const nav = document.querySelector(`[data-nav="${key === "call" ? "queue" : key}"]`);
   if (nav) nav.setAttribute("aria-current", "page");
   $main.innerHTML = `<div class="loading">Loading…</div>`;
+  keyHandler = null;
   try {
     if (key === "overview") await viewOverview();
     else if (key === "queue") await viewQueue(params);
     else if (key === "call") await viewCall(decodeURIComponent(parts.slice(1).join("/")));
     else if (key === "playground") await viewPlayground();
+    else if (key === "upload") await viewUpload();
     else if (key === "policy") await viewPolicy();
     else if (key === "evaluation") await viewEvaluation();
-    else $main.innerHTML = `<h1>Not found</h1>`;
+    else $main.innerHTML = `<div class="page-head"><div><h1>Page not found</h1><p>There is nothing at <code>${esc(location.hash)}</code>.</p></div><a class="btn" href="#/">Back to the overview</a></div>`;
   } catch (e) {
     $main.innerHTML = `<div class="page-head"><div><h1>Something went wrong</h1><p class="err">${esc(e.message)}</p></div></div>`;
   }

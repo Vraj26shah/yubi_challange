@@ -65,7 +65,7 @@ def _service(a, fresh: bool) -> AuditService:
 def cmd_audit(a) -> None:
     svc = _service(a, fresh=a.fresh)
     t = time.perf_counter()
-    rep = svc.ingest(read_jsonl(Path(a.input)))
+    rep = svc.ingest(read_jsonl(Path(a.input)), source=f"cli: {Path(a.input).name}")
     dt = time.perf_counter() - t
     print(json.dumps(rep.to_dict(), indent=2))
     print(f"audited in {dt:.2f}s ({rep.received / dt:.0f} calls/s)")
@@ -139,6 +139,13 @@ def cmd_run(a) -> None:
         cmd_serve(a)
 
 
+def cmd_stress(a) -> None:
+    from .stress import run
+    rep = run(a.calls, workers=_workers(a.workers), seed=a.seed)
+    print(json.dumps(rep, indent=2))
+    sys.exit(0 if rep["ledger_ok"] and rep["calls_stored"] == a.calls else 1)
+
+
 def cmd_verify(a) -> None:
     res = Store(a.db).verify_chain()
     print(json.dumps(res))
@@ -183,6 +190,11 @@ def main(argv: list[str] | None = None) -> None:
     rn.add_argument("--host", default="0.0.0.0")
     rn.add_argument("--port", type=int, default=8000)
     rn.set_defaults(fn=cmd_run)
+
+    st = sub.add_parser("stress", help="one simulated day of calls through ingest, ledger and dashboard reads")
+    st.add_argument("--calls", type=int, default=100_000)
+    st.add_argument("--seed", type=int, default=2026)
+    st.set_defaults(fn=cmd_stress)
 
     vf = sub.add_parser("verify-ledger", help="check the hash chain")
     vf.set_defaults(fn=cmd_verify)

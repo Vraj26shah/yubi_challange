@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -48,8 +49,9 @@ class AuditService:
     def policy_tag(self) -> str:
         return f"{self.policy.version}@{self.policy.digest}"
 
-    def ingest(self, records: Iterable[dict], keep_raw: bool = True) -> IngestReport:
+    def ingest(self, records: Iterable[dict], keep_raw: bool = True, source: str = "api") -> IngestReport:
         records = list(records)
+        t0 = time.perf_counter()
         with self._lock:
             ids = [str(r.get("call_id", "")).strip() for r in records if isinstance(r, dict)]
             stored = self.store.known([i for i in ids if i])
@@ -77,8 +79,11 @@ class AuditService:
         verdicts: dict[str, int] = {}
         for _, res in rows:
             verdicts[res.verdict.value] = verdicts.get(res.verdict.value, 0) + 1
-        return IngestReport(len(records), written, already, conflicts, parsed.rejected,
-                            parsed.duplicates, amended, verdicts)
+        report = IngestReport(len(records), written, already, conflicts, parsed.rejected,
+                              parsed.duplicates, amended, verdicts)
+        if records:
+            self.store.log_batch(source, report.to_dict(), time.perf_counter() - t0)
+        return report
 
     def preview(self, record: dict) -> dict:
         """Audit without persisting (the dashboard playground). No cross-call history is used."""

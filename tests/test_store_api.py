@@ -101,6 +101,52 @@ def test_api_preview_script(service):
     assert service.store.count() == 0   # preview never writes
 
 
+def test_api_csv_export_matches_queue_and_is_formula_safe(service, sample):
+    client = TestClient(create_app(service))
+    evil = copy.deepcopy(sample[0])
+    evil["call_id"] = "=HYPERLINK(\"http://x\")"
+    client.post("/api/calls", json=sample[:30] + [evil])
+    r = client.get("/api/calls.csv", params={"verdict": "attention"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    lines = r.text.strip().split("\n")
+    assert lines[0].startswith("call_id,verdict,")
+    queue = client.get("/api/calls", params={"verdict": "attention", "limit": 500}).json()
+    assert len(lines) - 1 == queue["total"]
+    assert all(",pass," not in ln for ln in lines[1:])
+    everything = client.get("/api/calls.csv").text
+    assert "\n=" not in everything and "'=HYPERLINK" in everything
+
+
+def test_batches_are_logged_and_sample_is_blind(service):
+    client = TestClient(create_app(service))
+    rows = client.get("/api/sample", params={"n": 40, "seed": 11}).json()
+    assert len(rows) == 40 and all("labels" not in r and r["call_id"].startswith("S11-") for r in rows)
+    assert client.get("/api/sample", params={"n": 40, "seed": 11}).json() == rows   # seeded = reproducible
+    client.post("/api/calls", params={"source": "upload: s.jsonl"}, json=rows)
+    client.post("/api/calls", json=rows[:5])
+    b = client.get("/api/batches").json()
+    assert [x["source"] for x in b] == ["api", "upload: s.jsonl"]
+    assert b[1]["written"] == 40 and sum(b[1]["verdicts"].values()) == 40
+    assert b[0]["already_stored"] == 5 and b[0]["written"] == 0
+    assert service.store.verify_chain()["ok"]   # the batch log is outside the ledger
+
+
+def test_rule_filter_returns_exactly_the_calls_with_that_rule(service, sample):
+    service.ingest(sample)
+    db = service.store._db
+    for rule in ("CONTACT_FREQUENCY", "AGENT_THREAT", "NO_SUCH_RULE"):
+        want = {r[0] for r in db.execute("SELECT DISTINCT call_id FROM findings WHERE rule_id=?", (rule,))}
+        got = service.store.list_calls(rule=rule, limit=10**6)
+        assert {c["call_id"] for c in got["items"]} == want and got["total"] == len(want)
+
+
+def test_stress_run_smoke():
+    from callaudit.stress import run
+    rep = run(600, workers=1, seed=3)
+    assert rep["calls_stored"] == 600 and rep["ledger_ok"] and rep["ledger_entries"] == 600
+    assert sum(rep["verdicts"].values()) == 600
+
+
 def test_api_rejects_oversized_batch(service):
     client = TestClient(create_app(service))
     assert client.post("/api/calls", json=[{}] * 5001).status_code == 413

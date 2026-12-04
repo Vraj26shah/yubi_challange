@@ -28,6 +28,9 @@ That single command builds the pinned image and, in about 20 seconds:
 
 `make run` does the same with plain `docker build` + `docker run`.
 
+The first build downloads about 100 MB of pinned wheels (numpy, scipy, scikit-learn): about 15 s on a
+10 MB/s connection, longer on a slow one. Later runs reuse the cached image and start in about 20 s.
+
 ## Test
 
 ```bash
@@ -162,6 +165,13 @@ One call per line:
  "events": [{"at_ms": 3000, "name": "end_call"}]}
 ```
 
+This call gets **fail** with `RECORDING_NOTICE_MISSING`: it discloses the AI but never says the call is recorded.
+Output in `verdicts.jsonl`:
+
+```json
+{"call_id": "C1", "verdict": "fail", "rules": "RECORDING_NOTICE_MISSING"}
+```
+
 Other commands: `generate` (synthetic calls with ground truth), `evaluate`, `stress`, `verify-ledger`. See `python -m src.callaudit -h`.
 
 ## Results (3,000 calls per suite)
@@ -183,6 +193,7 @@ src/callaudit/
   policy.py        YAML policy loader and digest
   policies/        the policy pack
   classifier.py    intent model (TF-IDF + logistic regression)
+  script.py        plain-text call format (A: / C: / [event]) for the playground
   detectors.py     lexicon anchors and checksum-validated PII (Verhoeff, Luhn, PAN)
   engine.py        detection fusion and rule evaluation
   pipeline.py      parallel batch audit and cross-call sweep

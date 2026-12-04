@@ -124,6 +124,7 @@ AGENT: dict[str, dict[str, list[str]]] = {
               "I will update the records today", "we have your consent on file from last year",
               "the interest is credited to your bank account", "sorry for the inconvenience",
               "can I help you with anything else today", "the tenure is three years",
+              "will do, I'll send it right away", "sure, noted", "okay sir, done", "alright, one moment please",
               "your request number is on its way by SMS", "that's correct",],
         "c": ["I understand, I'll note that down", "the yield on this bond is around {rate} percent",
               "do not share your {secret} with any caller", "is there anything else I can help with",

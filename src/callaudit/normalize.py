@@ -92,7 +92,7 @@ def digits_view(text: str) -> str:
             run_src.append(tok)
             pending_mult = 1
             continue
-        if tok in {"-", "."} and run:
+        if tok in {"-", ".", ","} and run:  # "two three four five, six seven..."
             run_src.append(tok)
             continue
         if run or run_src:

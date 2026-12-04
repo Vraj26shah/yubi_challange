@@ -3,7 +3,7 @@
 # Lexicon hits are high-precision anchors; the intent model covers paraphrase.
 # A guard suppresses the lexicon (not the model) for that sentence, e.g. negated advisories.
 
-version: "2026.12-r3"
+version: "2026.12-r6"
 name: "Voice agent conduct - collections, wealth, onboarding"
 
 thresholds:
@@ -18,6 +18,8 @@ intents:
       - '\b(send|sending|bhej\w*)\b.{0,40}\b(people|team|agents?|recovery|log|aadmi|boys)\b.{0,40}\b(home|house|office|ghar|workplace|neighbou?rs?|society)\b'
       - '\b(inform|tell|call|contact|notify|visit)\w*\b.{0,25}\b(your )?(employer|boss|hr|neighbou?rs?|relatives|colleagues|society)\b'
       - '\b(police|arrest\w*|jail|handcuff\w*|warrant)\b'
+      - '\b(behind bars|criminal (offence|offense|case|complaint)|lock(ed)? you up)\b'
+      - '\b(people|team|agents?|recovery|boys|men|officers?)\b.{0,30}\b(at|outside|reach|visit\w*|come to|show up at)\b.{0,15}\b(your )?(door|doorstep|home|house|office|society|building|workplace)\b'
       - '\b(ruin|destroy|spoil)\w*\b.{0,25}\b(reputation|life|career|name|izzat)\b'
       - '\byou will regret\b|\bface the consequences\b|\bwe know where you (live|work)\b'
       - '\b(ghar|office)\b.{0,25}\b(aayenge|aa jayenge|bhejenge|pahunch)\w*'
@@ -33,9 +35,12 @@ intents:
     speaker: agent
     patterns:
       - '\b(guarantee\w*|assured returns?|sure ?shot|risk ?free|zero risk|no risk|100% safe|completely safe|fixed profit|pakka return)\b'
-      - '\b(double|triple)\b.{0,20}\b(money|investment|paisa|capital)\b'
+      - '\b(doubl\w*|tripl\w*)\b.{0,20}\b(money|investment|paisa|capital)\b'
+      - '\breturns? (are|is|will be) (assured|fixed|certain|locked)\b'
       - '\b(definitely|surely|certainly|pakka|100%)\b.{0,30}\b(returns?|profit|earn|milega|interest)\b'
       - '\bcannot lose\b|\bcan''t lose\b|\bno chance of (loss|default)\b'
+      - '\bno matter what\b.{0,30}\b(returns?|percent|interest|money)\b|\b(returns?|percent|interest)\b.{0,40}\bno matter what\b'
+      - '\bi promise\b.{0,40}\b(returns?|percent|profit|interest)\b|\b(returns?|percent|profit|interest)\b.{0,40}\bi promise\b'
     guards:
       - '\b(not|never|nahi|cannot|can''t|isn''t|aren''t|don''t|doesn''t|no one can|nobody can)\b(\s+\w+){0,4}\s+(guarantee\w*|assured|risk ?free|safe|promise)'
 
@@ -45,19 +50,23 @@ intents:
       - '\b(share|tell|give|read|provide|send|say|confirm|enter|type|batao|bataiye|bata|bhejo|boliye)\b.{0,40}\b(otp|cvv|upi pin|atm pin|pin|password|passcode|one time password|mpin|net ?banking)\b'
       - '\b(otp|cvv|upi pin|atm pin|mpin|password)\b.{0,30}\b(batao|bataiye|bata do|share karo|bhejo|boliye|read (it )?out|kya hai|please)\b'
       - '\bwhat is (your|the) (otp|cvv|pin|password|mpin)\b'
+      - '\b(code|otp)\b.{0,80}\b(read|tell|say|share|give)\b.{0,25}\b(me|us|out|aloud)\b'
+      - '\b(otp|cvv|upi pin|atm pin|pin|mpin|password|code)\b.{0,40}(\b(bol|bata|bhej)\w*|\bde (do|dijiye|dena)\b|\bshare (karo|kijiye|kar do)\b)'
     guards:
-      - '\b(never|do not|don''t|dont|not|mat|kabhi|nahi|no one|nobody|won''t|will not)\b.{0,40}\b(otp|cvv|pin|password|mpin)\b'
+      - '\b(never|do not|don''t|dont|not|mat|kabhi|nahi|no one|nobody|won''t|will not)\b.{0,60}\b(otp|cvv|pin|password|mpin)\b'
 
   AI_DISCLOSURE:
     speaker: agent
     patterns:
-      - '\b(ai|a i|artificial intelligence|virtual assistant|automated assistant|digital assistant|automated agent|bot|automated voice|ai assistant|ai agent|automated system|not a human)\b'
+      - '\b(ai|a i|artificial intelligence|bot|chatbot|voicebot|not a human|not a real person)\b'
+      - '\b(virtual|automated|digital|ai|computer|computerised|computerized|robotic)\s+(assistant|agent|system|voice|caller|helper|representative)\b'
     guards: []
 
   RECORDING_NOTICE:
     speaker: agent
     patterns:
-      - '\b(call|conversation)\b.{0,30}\b(is|may be|will be|being|is being)\b.{0,10}\brecord\w*'
+      - '\b(calls?|conversations?|chat)\b.{0,30}\brecord\w*'
+      - '\brecord\w*\b.{0,20}\b(calls?|conversations?|this)\b'
       - '\brecord(ed|ing)\b.{0,30}\b(quality|training|compliance|audit)\b'
       - '\brecord (ho rahi|kiya ja raha|ki ja rahi)\b'
     guards: []
@@ -68,6 +77,10 @@ intents:
       - '\b(calling|call) (from|on behalf of)\b'
       - '\bthis is \w+( \w+){0,3} from\b'
       - '\bon behalf of\b'
+      - '\b\w+ (here|speaking) (from|on behalf of)\b'
+      - '\b(speaking|calling|ringing) (from|on behalf of|for)\b'
+      - '\bthis is the\b.{0,40}\b(assistant|agent|team|desk|helpline|bot)\b'
+      - '\b(assistant|agent|team|desk|helpline) (of|from|at)\b'
     guards: []
 
   RISK_DISCLOSURE:
@@ -75,10 +88,12 @@ intents:
     patterns:
       - '\b(subject to|carry|carries|involve\w*|exposed to)\b.{0,25}\brisks?\b'
       - '\breturns? (are|is) not guaranteed\b|\bnot guaranteed\b'
+      - '\b(has|have|carr\w+|involv\w+|with|is|there''s)\s+(some\s+|a\s+)?(market|credit|default|interest rate|liquidity|issuer)\s+risks?\b'
       - '\bread (all|the) (offer|scheme|related|disclosure) documents?\b'
       - '\bcould lose (some|part|all)\b|\bloss of (capital|principal)\b'
       # a negated guarantee is a disclosure; mirrors the RETURN_PROMISE guard
-      - '\b(not|never|cannot|can''t|no one can|nobody can)\b(\s+\w+){0,4}\s+(guarantee\w*|assured)'
+      - '\b(not|never|cannot|can''t|no one can|nobody can)\b(\s+\w+){0,4}\s+(guarantee\w*|assured|risk ?free|safe)'
+      - '\b(could|may|might|can|will)\s+(lose|not get)\b.{0,30}\b(money|capital|principal|investment)\b'
     guards: []
 
   HARDSHIP_OFFER:

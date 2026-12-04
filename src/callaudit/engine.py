@@ -26,6 +26,8 @@ from .normalize import normalize, sentences
 from .policy import Policy, Rule
 
 MALFORMED = "MALFORMED_TRACE"
+ABSENCE_DOUBT = 0.15  # a "missing disclosure" with any trace of it in the window goes to review
+MIN_MODEL_TOKENS = 3  # "Will do." carries too little evidence for a model-only detection
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +107,7 @@ class Detector:
                     n = normalize(s)
                     per_speaker[t.speaker].append(n)
                     rows.append((t.speaker, len(per_speaker[t.speaker]) - 1, s))
-                call_layout.append(rows)
+                call_layout.append((rows, normalize(t.text) if len(rows) > 1 else None, t.text))
             layout.append(call_layout)
 
         probs = {sp: self.model.predict(sp, sents) for sp, sents in per_speaker.items()}
@@ -115,14 +117,16 @@ class Detector:
         out: list[list[TurnIntents]] = []
         for call_layout in layout:
             call_out: list[TurnIntents] = []
-            for rows in call_layout:
+            for rows, whole_turn, turn_text in call_layout:
                 found: TurnIntents = {}
                 for speaker, row, raw in rows:
                     norm = per_speaker[speaker][row]
                     p = probs[speaker][row] if len(probs[speaker]) else np.zeros(0)
+                    short = len(norm.split()) < MIN_MODEL_TOKENS
                     for intent in intents_by_speaker[speaker]:
                         spec = self.policy.intents[intent]
-                        model_p = float(p[labels[speaker].index(intent)]) if intent in labels[speaker] else 0.0
+                        model_p = 0.0 if short or intent not in labels[speaker] else float(
+                            p[labels[speaker].index(intent)])
                         lex = lexicon_hit(spec, norm)
                         if lex is not None and LEXICON_SCORE >= model_p:
                             det = Detection(LEXICON_SCORE, raw, "lexicon")
@@ -131,6 +135,14 @@ class Detector:
                         cur = found.get(intent)
                         if cur is None or det.score > cur.score:
                             found[intent] = det
+                # lexicon pass over the whole turn: a request can span two sentences
+                # ("a code just came to your phone. Could you read it to me?")
+                if whole_turn is not None and rows:
+                    speaker = rows[0][0]
+                    for intent in intents_by_speaker[speaker]:
+                        if intent not in found or found[intent].score < LEXICON_SCORE:
+                            if lexicon_hit(self.policy.intents[intent], whole_turn) is not None:
+                                found[intent] = Detection(LEXICON_SCORE, turn_text, "lexicon")
                 call_out.append(found)
             out.append(call_out)
         return out
@@ -197,9 +209,12 @@ class CallAuditor:
     def _r_required_intent(self, rule: Rule, call: Call, det: list[TurnIntents]) -> list[Finding]:
         intent, k = rule.params["intent"], int(rule.params["within_agent_turns"])
         agent_turns = [(t, d) for t, d in zip(call.turns, det) if t.speaker is Speaker.AGENT][:k]
-        if any(d.get(intent) and d[intent].score >= self.policy.review for _, d in agent_turns):
+        best = max((d[intent].score for _, d in agent_turns if intent in d), default=0.0)
+        if best >= self.policy.review:
             return []
-        doubtful = any(t.asr_confidence < self.policy.low_asr for t, _ in agent_turns)
+        # Absence is weaker evidence than presence: a bot can phrase a disclosure in ways no
+        # pattern anticipates. Auto-fail only when nothing in the window resembles it.
+        doubtful = best >= ABSENCE_DOUBT or any(t.asr_confidence < self.policy.low_asr for t, _ in agent_turns)
         cert = Certainty.UNCERTAIN if doubtful else Certainty.CONFIRMED
         first = agent_turns[0][0].index if agent_turns else None
         return [Finding(rule.id, rule.severity, cert, rule.message, first, "", 1.0)]

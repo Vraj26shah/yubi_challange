@@ -2,7 +2,7 @@
 **Candidate Name:** Vraj Shah
 **Institution & Roll Identifier:** VIT Bhopal University | 23BCE11796
 **GitHub Repository Link:** https://github.com/Vraj26shah/yubi_challange
-**Target Commit Hash:** `11ac302f03756279c044f3246a8b3dea10245c78`
+**Target Commit Hash:** `a451fe16910d94965fdba8873aabbc56c8f02a1f`
 
 ## 1. Problem Definition
 ~100,000 daily autonomous calls (collections, bond sales, onboarding) must be checked for threats, promised returns, OTP requests, PII read aloud, ignored opt-outs and off-hours dialling. Most violations are temporal ("disclose before X", "react within k turns", "never again after opt-out"), and transcripts are noisy ASR.

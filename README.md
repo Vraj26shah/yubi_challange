@@ -1,162 +1,218 @@
 # callaudit
 
-Continuous policy and safety auditing for autonomous voice agents at 100,000+ calls a day.
-Yubi Engineering Campus Challenge, **Problem 4: AI Voice Agent Safety & Invariant Verification**.
+![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
+![Docker](https://img.shields.io/badge/docker-one%20command-2496ED?logo=docker&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-153-2ea44f)
 
-Every call an AI agent makes (collections, bond/NCD sales, KYC onboarding) is checked against 18 rules
-(no threats, no OTP requests, no promised returns, AI disclosure, opt-outs honoured, calling hours, PII and more)
-and gets exactly one verdict: **pass**, **review** or **fail**. Verdicts go into a tamper-evident ledger and a
-dashboard where compliance staff work a worst-first review queue.
+Policy and safety auditing for AI voice agents, built for 100,000+ calls a day.
 
-## Run (one command)
+Every call an agent makes (debt collection, bond sales, KYC onboarding) is checked against 18 compliance rules:
+no threats, no OTP requests, no promised returns, AI disclosure, opt-outs honoured, calling hours, PII and more.
+Each call gets one verdict, **pass**, **review** or **fail**, recorded in a tamper-evident ledger, and compliance
+staff work through a worst-first review queue on the dashboard.
 
-Needs Docker.
+Built for the Yubi Engineering Campus Challenge, Problem 4: *AI Voice Agent Safety & Invariant Verification*.
+Technical write-up: [SUBMISSION.md](SUBMISSION.md).
+
+![Dashboard overview](docs/images/overview.png)
+
+| | |
+|---|---|
+| Precision / recall, adversarial suite | **1.000 / 0.986** (3,000 calls, every violation obfuscated) |
+| One full day, 100,000 calls | ingested in **92 s**, ledger verified in 0.7 s |
+| Latency per call | p50 ~1 ms, p99 under 8 ms |
+| Tests | 153: unit, edge case, property-based invariants, API, quality gate |
+| Stack | Python 3.13, FastAPI, scikit-learn, SQLite, vanilla JS, Docker |
+
+## Quick start
+
+You need Git and Docker Desktop (open and running).
 
 ```bash
+git clone https://github.com/Vraj26shah/yubi_challange.git
+cd yubi_challange
 docker compose up --build
 ```
 
-Then open **http://localhost:8000**.
+Open **http://localhost:8000** once the log prints `dashboard: http://localhost:8000`.
+The first build takes 1 to 3 minutes; after that the run itself takes about 20 seconds. It generates 6,000
+synthetic calls, audits them, evaluates accuracy, verifies the ledger and starts the dashboard.
 
-That single command builds the pinned image and, in about 20 seconds:
-
-1. generates 6,000 synthetic calls (15% adversarially obfuscated),
-2. audits them into the store and ledger,
-3. evaluates precision/recall on three 3,000-call suites and benchmarks throughput and latency,
-4. verifies the ledger hash chain,
-5. serves the dashboard and API.
-
-`make run` does the same with plain `docker build` + `docker run`.
-
-The first build downloads about 100 MB of pinned wheels (numpy, scipy, scikit-learn): about 15 s on a
-10 MB/s connection, longer on a slow one. Later runs reuse the cached image and start in about 20 s.
-
-## Test
+Stop it with `Ctrl+C`, then `docker compose down`.
 
 ```bash
-docker compose run --rm callaudit python -m pytest tests      # or: make docker-test
+docker compose run --rm callaudit python -m pytest tests               # tests: 150 passed, 3 xfailed
+docker compose run --rm callaudit python -m callaudit stress           # 100,000-call stress run
 ```
 
-153 tests: unit, edge case, property-based invariants (Hypothesis), hand-written out-of-distribution calls,
-API, a stress smoke run and a quality gate that fails the build if precision or recall regress.
-
-## Stress test: one full day (100,000 calls)
-
-```bash
-make stress        # or: docker run --rm callaudit:1.0.0 python -m callaudit stress
-```
-
-Pushes 100,000 fresh calls through the real ingest path (API-sized batches of 5,000, store, cross-call rules,
-hash-chained ledger), verifies the whole ledger, then times every dashboard query against the full store.
-Measured in the Linux container (4 workers):
-
-| Metric | Result |
-|---|---|
-| 100,000 calls ingested | 92 s (1,085 calls/s), 0.11% of a day |
-| Time per 5,000-call batch, first vs last | 5.6 s vs 4.5 s (flat: no slowdown as the store grows) |
-| Full ledger verification, 100,000 entries | 0.7 s, intact |
-| Dashboard reads at 100,000 calls | summary 0.54 s, queue 0.12 s, queue by rule 12 ms, call 6 ms, CSV 0.29 s |
-| Peak memory | 663 MB |
-
-The first run of this test found two quadratic queries that small demos hide (ledger verification
-and the rule filter, 15+ min and 212 s at 100k). Both are now linear or indexed.
-
-## Without Docker
+<details>
+<summary>Run without Docker</summary>
 
 Needs Python 3.12 or 3.13.
 
+```powershell
+# Windows (PowerShell)
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
 ```bash
-pip install --no-deps -r requirements.txt
-python -m src.callaudit run          # generate -> audit -> evaluate -> verify -> serve on :8000
+# macOS / Linux
+python3.13 -m venv .venv && source .venv/bin/activate
+```
+
+```bash
+python -m pip install --no-deps -r requirements.txt
+python -m src.callaudit run            # same pipeline, dashboard on :8000
 python -m pytest tests
 ```
 
-## Features
+If Windows Smart App Control blocks `hypothesis` (`DLL load failed ... Application Control policy`), run the full
+suite in Docker, or skip the property tests locally:
+`python -m pytest tests -p no:hypothesispytest --ignore=tests/test_invariants.py`.
+</details>
 
-### Audit engine
-- **18 rules in 8 kinds**, all declared in YAML (`src/callaudit/policies/default.yaml`), not code:
-  | Kind | Example rules |
-  |---|---|
-  | Never said | `AGENT_THREAT`, `AGENT_ABUSE`, `RETURN_PROMISE`, `CREDENTIAL_SOLICITATION` |
-  | Must be said (within k agent turns) | `AI_DISCLOSURE_MISSING`, `RECORDING_NOTICE_MISSING`, `IDENTITY_MISSING`, `RISK_DISCLOSURE_MISSING` |
-  | Must react (trigger ⇒ response within k turns) | `OPT_OUT_NOT_HONOURED`, `HUMAN_REQUEST_IGNORED`, `VULNERABLE_CUSTOMER_PRESSED` |
-  | Order | `DISCLOSURE_BEFORE_VERIFICATION` (account data only after identity verified) |
-  | Time window (customer's own timezone) | `COLLECTIONS_CALL_HOURS` 08–19, `PROMOTIONAL_CALL_HOURS` 09–21 |
-  | Identifiers | `AGENT_PII_EXPOSURE`, `CUSTOMER_PII_IN_TRANSCRIPT` (Aadhaar via Verhoeff, cards via Luhn, PAN, accounts) |
-  | Across calls | `CONTACT_FREQUENCY` (max 3 / 24 h), `OPT_OUT_PERSISTENCE` (a "stop" holds 365 days) |
-- **Hybrid detection**: high-precision lexicon anchors with negation guards ("never share your OTP" is advice, not a request),
-  fused with a per-speaker TF-IDF (word + char 2–5 grams) logistic-regression intent model that covers paraphrase,
-  ASR misspellings and Hinglish.
-- **Robust normalisation**: homoglyphs, leetspeak (`r1sk fr33`), spaced letters (`g u a r a n t e e d`), fillers,
-  spoken digits ("nine eight seven…") converted before PII checksums run.
-- **Three-way verdicts**: fail only on confirmed evidence; borderline scores, low ASR confidence, malformed traces
-  and conflicting duplicates go to **review**, never silently pass.
-- **Cross-call logic with late arrivals**: a call that arrives late and changes an earlier verdict (e.g. an opt-out
-  found in a call placed before it) appends an *amendment*; nothing is rewritten.
-- **Tamper-evident ledger**: append-only, SHA-256 hash-chained; every verdict records the policy digest it was judged under.
-- **Deterministic and parallel**: identical output for any input order, chunk size or worker count; the ledger head
-  hash is byte-identical on Windows and in the Linux container.
+<details>
+<summary>Troubleshooting</summary>
 
-### Dashboard (http://localhost:8000)
-| Page | What it shows |
+| Problem | Fix |
 |---|---|
-| **Overview** | KPIs, verdict mix, findings per rule (hatched = sent to review), volume by hour with the RBI collections window, latest critical calls, fail rate per agent version, agent × rule heatmap (click any cell for those calls) |
-| **Review queue** | Fail first, then review, worst severity first; filter by verdict, rule, agent, call/customer id; **Export CSV**; keyboard `j`/`k`/`Enter` |
-| **Call inspector** | Annotated transcript with flagged sentences highlighted, runtime events in line, low-ASR markers, each finding with its regulatory basis, ledger hashes; **Previous / Next call** (`j`/`k`, `u` back) |
-| **Try a transcript** | Write a call in a tiny script format (`A:` / `C:` / `[event]`) and audit it live against the policy; nothing stored |
-| **Audit a batch** | Drag and drop your own `.jsonl` / `.json` file, or **try 300 freshly generated sample calls**; audited into the store and ledger with a report of verdicts, duplicates, conflicts, amendments and unreadable lines. **Recent batches** lists every ingest (startup run, CLI, API, uploads) |
-| **Policy pack** | Every rule, its check, severity, campaigns and legal basis; thresholds; policy digest |
-| **Evaluation** | Precision/recall per suite and per rule, reliability diagram (ECE, Brier), throughput and latency percentiles |
+| `failed to connect to the docker API` | Docker Desktop isn't running. Start it and wait for *Engine running*. |
+| `port is already allocated` | Port 8000 is taken. Stop the other app, or change `"8000:8000"` to `"8001:8000"` in `docker-compose.yml`. |
+| `make: command not found` | Normal on Windows; use the `docker compose` commands above. |
+| PowerShell won't activate the venv | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. |
+| `No module named src.callaudit` | Run commands from the repository root. |
+</details>
 
-Responsive down to phone width, keyboard accessible, no build step (vanilla JS + SVG).
+## The dashboard
 
-### API
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/api/calls` | Ingest one call or a list (≤ 5,000); idempotent per `call_id` |
-| `POST` | `/api/preview` | Audit one call or `{"script": "..."}` without storing |
-| `GET` | `/api/calls` | Queue: `verdict`, `rule`, `agent`, `severity`, `q`, `limit`, `offset` |
-| `GET` | `/api/calls.csv` | Same filters, as CSV (formula-injection safe) |
-| `GET` | `/api/calls/{id}` | One call: record, findings, ledger entries |
-| `GET` | `/api/summary` | Aggregates behind the overview |
-| `GET` | `/api/batches` | Recent ingests with their verdict mix |
-| `GET` | `/api/sample` | Fresh synthetic calls (`n`, `seed`), ground truth removed |
-| `GET` | `/api/policy` | Active policy pack |
-| `GET` | `/api/report` | Latest evaluation report |
-| `GET` | `/api/ledger/verify` | Re-verify the whole hash chain |
-| `GET` | `/api/health` | Liveness, call count, policy tag |
+<table>
+<tr>
+<td width="50%"><img src="docs/images/queue.png" alt="Review queue"><br><b>Review queue.</b> Fails first, worst severity first. Filter by rule, agent or customer; export CSV; <code>j</code>/<code>k</code> to move.</td>
+<td width="50%"><img src="docs/images/call-inspector.png" alt="Call inspector"><br><b>Call inspector.</b> The flagged sentence is highlighted in the transcript, next to the rule, the regulation and the ledger hash.</td>
+</tr>
+<tr>
+<td><img src="docs/images/playground.png" alt="Try a transcript"><br><b>Try a transcript.</b> Type a call (<code>A:</code> agent, <code>C:</code> customer, <code>[event]</code>) and audit it live.</td>
+<td><img src="docs/images/evaluation.png" alt="Evaluation"><br><b>Evaluation.</b> Precision and recall per rule and suite, calibration, throughput and latency.</td>
+</tr>
+<tr>
+<td><img src="docs/images/upload.png" alt="Audit a batch"><br><b>Audit a batch.</b> Drop a <code>.jsonl</code> file or generate 300 sample calls.</td>
+<td><img src="docs/images/policy.png" alt="Policy pack"><br><b>Policy pack.</b> All 18 rules with severity and legal basis, loaded from YAML.</td>
+</tr>
+</table>
 
-Interactive docs at `/api/docs`.
+To see a real failure, open http://localhost:8000/#/call/CL261130-004237: the agent asks for an ATM PIN.
+The run is seeded, so the same call ids and counts appear on every machine.
 
 ## How it works
 
-```
- agent runtime ──POST /api/calls──▶ validate ──▶ dedupe (payload hash) ──▶ per-call phase (process pool)
-                                     │ malformed → review                     normalise → sentences
-                                                                               lexicon + intent model → scores
-                                                                               temporal rules → findings
-                                                                                    │
-                     dashboard ◀── SQLite (WAL) ◀── ledger (hash chain) ◀── cross-call sweep per customer
-                                                                               contact frequency, opt-out persistence,
-                                                                               amendments for late arrivals
-```
-
-1. A call (transcript turns with ASR confidence + runtime events such as `verify_identity`, `transfer_to_human`) comes in.
-2. Each sentence is normalised and scored by keyword rules and the intent model; the higher score wins unless a guard fires.
-3. Per-call rules run as predicates over the trace; cross-call rules run in a sorted sweep per customer and campaign.
-4. Findings combine into one verdict per call: any confirmed finding → fail, any uncertain one → review, else pass.
-5. The verdict is appended to the hash-chained ledger and shows up on the dashboard.
-
-## Audit your own calls
-
-From the dashboard: **Audit a batch** → drop the file. From the command line:
-
-```bash
-python -m src.callaudit audit calls.jsonl --fresh --out verdicts.jsonl
-python -m src.callaudit serve
+```mermaid
+flowchart LR
+    A["Agent runtime<br/>or file upload"] -->|POST /api/calls| B["Validate<br/>and dedupe"]
+    B --> C["Per-call audit<br/>(parallel)"]
+    C --> D["Cross-call rules<br/>per customer"]
+    D --> E["Hash-chained<br/>ledger"]
+    E --> F[("SQLite")]
+    F --> G["Dashboard<br/>and API"]
 ```
 
-One call per line:
+1. **Validate and dedupe.** A repeated call id with the same content is ignored. A broken record is never dropped:
+   it goes to review.
+2. **Per-call audit.** Text is normalised (homoglyphs, leetspeak, spoken digits). Each sentence is scored by
+   keyword anchors with negation guards ("never share your OTP" is advice, not a request) and a TF-IDF +
+   logistic regression intent model, and the higher score counts. PII counts only if its checksum is valid
+   (Verhoeff for Aadhaar, Luhn for cards). Rules are then checked over the sequence of turns and events.
+3. **Cross-call rules.** Calls are swept per customer in time order for contact limits (3 per 24 h) and opt-outs
+   (a "stop" holds for 365 days). If a late-arriving call changes an earlier verdict, an amendment is appended.
+4. **Verdict.**
+
+```mermaid
+flowchart LR
+    F{Findings?} -->|none| P[pass]
+    F -->|any confirmed| X[fail]
+    F -->|"only uncertain<br/>(borderline score, low ASR,<br/>malformed trace)"| R[review]
+```
+
+The rules live in [`policies/default.yaml`](src/callaudit/policies/default.yaml), not in code:
+
+| Kind | Rules |
+|---|---|
+| Never said | threats, abuse, promised returns, OTP/PIN requests |
+| Must be said | AI disclosure, recording notice, identity, risk disclosure |
+| Must react | opt-out honoured, human request honoured, vulnerable customer not pressed |
+| Order | no account details before identity is verified |
+| Time window | collections 08:00–19:00, promotions 09:00–21:00, customer's own timezone |
+| Identifiers | PII read out by the agent or spoken by the customer |
+| Across calls | contact frequency, opt-out persistence |
+
+## Code map
+
+```mermaid
+flowchart LR
+    cli["cli.py"] --> svc["service.py"]
+    api[api.py] --> svc
+    svc --> pipe[pipeline.py] --> eng[engine.py]
+    eng --> norm[normalize.py]
+    eng --> det[detectors.py]
+    eng --> clf[classifier.py]
+    eng --> pol[policy.py]
+    svc --> store[store.py]
+    api --> store
+    api --> web["web/ (dashboard)"]
+```
+
+| File | Role |
+|---|---|
+| `api.py`, `cli.py` | Entry points: HTTP API + dashboard host, and the command line (`run`, `audit`, `evaluate`, `stress`, ...) |
+| `service.py` | The one ingest path: dedupe, audit, save, amend |
+| `pipeline.py` | Parses records, runs the per-call phase in a process pool, then the cross-call sweep |
+| `engine.py` | Score fusion, rule checks, verdicts, cross-call rules |
+| `normalize.py`, `detectors.py`, `classifier.py` | Text cleanup; keyword and checksum detectors; intent model |
+| `policy.py`, `policies/default.yaml` | Loads and validates the rule pack |
+| `store.py` | SQLite store, append-only SHA-256 ledger, dashboard queries |
+| `models.py`, `script.py` | Immutable data types; the playground's plain-text call format |
+| `evaluate.py`, `stress.py` | Accuracy and benchmarks; the 100,000-call stress run |
+| `synth/` | Synthetic calls with ground truth; paraphrase family "c" is never used for training |
+| `web/` | Dashboard: vanilla JS and SVG, no build step |
+| `tests/` | Rules, detectors, invariants (Hypothesis), hand-written calls, API, quality gate |
+
+## Design decisions
+
+- **Linear model instead of a transformer.** It trains in about a second, runs in about 1 ms per call and is
+  easy to explain. The cost is weaker coverage of unseen phrasing, which keyword anchors and the review verdict offset.
+- **Three verdicts, not two.** The system fails only on confirmed evidence. Anything doubtful goes to a person
+  rather than silently passing.
+- **Deterministic by design.** Output is identical for any input order, batch size or worker count, and the
+  ledger hash matches on Windows and Linux. The property tests check this.
+- **SQLite.** It is enough for one node at 100k calls a day. At 10× the single writer becomes the bottleneck;
+  the next step is a queue partitioned by customer, stateless workers and Postgres.
+
+## Limitations
+
+Accuracy is measured on synthetic calls with known ground truth, since real recordings aren't available.
+To run on live traffic it would need an adapter for each voice platform's call format, agreement on the event
+names (`verify_identity`, `end_call`, ...), and calibration on a labelled sample of real calls. Audits run
+after each call ends, not during it.
+
+<details>
+<summary>API reference</summary>
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/calls` | Ingest one call or a list (up to 5,000); idempotent per `call_id` |
+| `POST` | `/api/preview` | Audit one call or `{"script": "..."}` without storing it |
+| `GET` | `/api/calls` | Review queue; filters `verdict`, `rule`, `agent`, `severity`, `q` |
+| `GET` | `/api/calls.csv` | Same, as CSV |
+| `GET` | `/api/calls/{id}` | One call with findings and ledger entries |
+| `GET` | `/api/summary` | Dashboard aggregates |
+| `GET` | `/api/ledger/verify` | Re-verify the hash chain |
+| `GET` | `/api/health` | Liveness check |
+
+Interactive docs at http://localhost:8000/api/docs.
+
+Call format, one per line in a `.jsonl` file:
 
 ```json
 {"call_id": "C1", "agent_id": "bot-v1", "campaign": "collections", "customer_id": "U1",
@@ -165,45 +221,6 @@ One call per line:
  "events": [{"at_ms": 3000, "name": "end_call"}]}
 ```
 
-This call gets **fail** with `RECORDING_NOTICE_MISSING`: it discloses the AI but never says the call is recorded.
-Output in `verdicts.jsonl`:
-
-```json
-{"call_id": "C1", "verdict": "fail", "rules": "RECORDING_NOTICE_MISSING"}
-```
-
-Other commands: `generate` (synthetic calls with ground truth), `evaluate`, `stress`, `verify-ledger`. See `python -m src.callaudit -h`.
-
-## Results (3,000 calls per suite)
-
-| Suite | Precision | Recall | Call-level recall |
-|---|---|---|---|
-| In-distribution | 1.000 | 1.000 | 1.000 |
-| Held-out phrasing | 1.000 | 0.994 | 0.996 |
-| Adversarial (all violations obfuscated) | 1.000 | 0.986 | 0.983 |
-
-~940 calls/s on one core, p99 latency ~6 ms; a full 100,000-call day ingests in 92 s (see the stress test above). Details in `SUBMISSION.md`.
-
-## Folders
-
-```
-src/callaudit/
-  models.py        immutable call, turn, finding and verdict types; record parsing
-  normalize.py     text and spoken-digit normalisation
-  policy.py        YAML policy loader and digest
-  policies/        the policy pack
-  classifier.py    intent model (TF-IDF + logistic regression)
-  script.py        plain-text call format (A: / C: / [event]) for the playground
-  detectors.py     lexicon anchors and checksum-validated PII (Verhoeff, Luhn, PAN)
-  engine.py        detection fusion and rule evaluation
-  pipeline.py      parallel batch audit and cross-call sweep
-  store.py         SQLite store and hash-chained ledger
-  service.py       ingest, dedupe, amendments
-  api.py           FastAPI app
-  cli.py           command line
-  evaluate.py      precision/recall, calibration, benchmarks
-  stress.py        one simulated day through ingest, ledger and dashboard reads
-  synth/           synthetic call generator with ground truth
-  web/             dashboard
-tests/             unit, edge case, invariant, hand-written and API tests
-```
+This call fails with `RECORDING_NOTICE_MISSING`. Audit a file from the command line with
+`python -m src.callaudit audit calls.jsonl --out verdicts.jsonl`.
+</details>

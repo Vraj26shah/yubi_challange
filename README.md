@@ -4,6 +4,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
 ![Docker](https://img.shields.io/badge/docker-one%20command-2496ED?logo=docker&logoColor=white)
+![Launcher](https://img.shields.io/badge/no%20Docker%3F-run.cmd%20%2F%20run.sh-555)
 ![Tests](https://img.shields.io/badge/tests-153-2ea44f)
 
 Policy and safety auditing for AI voice agents, built for 100,000+ calls a day.
@@ -18,7 +19,7 @@ Technical write-up: [SUBMISSION.md](SUBMISSION.md).
 
 ![Dashboard overview](docs/images/overview.png)
 
-| | |
+| Metric | Result |
 |---|---|
 | Precision / recall, adversarial suite | **1.000 / 0.986** (3,000 calls, every violation obfuscated) |
 | One full day, 100,000 calls | ingested in **92 s**, ledger verified in 0.7 s |
@@ -28,29 +29,73 @@ Technical write-up: [SUBMISSION.md](SUBMISSION.md).
 
 ## Quick start
 
-You need Git and Docker Desktop (open and running).
+**1. Get the code**
 
 ```bash
 git clone https://github.com/Vraj26shah/yubi_challange.git
 cd yubi_challange
-docker compose up --build
 ```
 
-Open **http://localhost:8000** once the log prints `dashboard: http://localhost:8000`.
-The first build takes 1 to 3 minutes; after that the run itself takes about 20 seconds. It generates 6,000
-synthetic calls, audits them, evaluates accuracy, verifies the ledger and starts the dashboard.
+**2. Start it.** Pick the row that matches your machine:
 
-Stop it with `Ctrl+C`, then `docker compose down`.
+| Your machine | Run this |
+|---|---|
+| Docker Desktop is open and running | `docker compose up --build` |
+| Anything else: Docker closed, no Docker, only Python, or nothing at all | **Windows:** double-click `run.cmd`, or type `.\run.cmd`<br>**macOS / Linux:** `./run.sh` |
+
+**3. Open http://localhost:8000.** The launcher opens the browser for you. With Docker, wait for this line:
+
+```text
+callaudit-1  | dashboard: http://localhost:8000   api docs: http://localhost:8000/api/docs
+```
+
+Every run generates 6,000 synthetic calls, audits them, measures accuracy, verifies the ledger and then serves
+the dashboard. That takes about 20 seconds. The first time only, Docker spends 1 to 3 minutes building the image,
+or the launcher spends a minute or two installing packages.
+
+### What the launcher does
+
+It checks the machine and takes the first route that works, so the same command works on any laptop:
+
+```mermaid
+flowchart LR
+    S(["run.cmd / run.sh"]) --> A{"Docker<br/>running?"}
+    A -- yes --> D["docker compose up --build"]
+    A -- no --> B{"Docker Desktop<br/>installed?"}
+    B -- yes --> O["Start it and wait"] --> D
+    B -- no --> C{"Python 3.12,<br/>3.13 or 3.14?"}
+    C -- yes --> V["Create .venv, install<br/>requirements.txt, run"]
+    C -- no --> I["Offer to install Python 3.13<br/>(winget / Homebrew)"] --> V
+    D --> W[["Browser opens<br/>localhost:8000"]]
+    V --> W
+```
+
+If the Docker build fails, it falls back to Python. If port 8000 is busy, it uses the next free port. If the
+app is already running, it just opens the browser. Packages are installed once and reused on later runs.
+
+| | Windows | macOS / Linux |
+|---|---|---|
+| Start | `.\run.cmd` | `./run.sh` |
+| Skip Docker, use Python | `.\run.cmd -Mode python` | `./run.sh --python` |
+| Another port | `.\run.cmd -Port 8080` | `./run.sh --port 8080` |
+| Don't open the browser | `.\run.cmd -NoBrowser` | `./run.sh --no-browser` |
+| Stop | `Ctrl+C`, or `.\run.cmd -Stop` | `Ctrl+C`, or `./run.sh --stop` |
+
+In PowerShell, type `.\run.cmd` with the `.\`. Without it, PowerShell may run some other `run.cmd` on your PATH.
+
+### Tests and the stress run
 
 ```bash
-docker compose run --rm callaudit python -m pytest tests               # tests: 150 passed, 3 xfailed
-docker compose run --rm callaudit python -m callaudit stress           # 100,000-call stress run
+docker compose run --rm callaudit python -m pytest tests          # 150 passed, 3 xfailed
+docker compose run --rm callaudit python -m callaudit stress      # one full day: 100,000 calls
 ```
 
-<details>
-<summary>Run without Docker</summary>
+Without Docker, activate the environment the launcher made (`.venv`) and run `python -m pytest tests`.
 
-Needs Python 3.12 or 3.13.
+<details>
+<summary>Run without Docker, by hand</summary>
+
+The same steps the launcher's Python route takes. Needs Python 3.12, 3.13 or 3.14 (3.13 recommended).
 
 ```powershell
 # Windows (PowerShell)
@@ -72,6 +117,7 @@ python -m pytest tests
 If Windows Smart App Control blocks `hypothesis` (`DLL load failed ... Application Control policy`), run the full
 suite in Docker, or skip the property tests locally:
 `python -m pytest tests -p no:hypothesispytest --ignore=tests/test_invariants.py`.
+
 </details>
 
 <details>
@@ -79,11 +125,14 @@ suite in Docker, or skip the property tests locally:
 
 | Problem | Fix |
 |---|---|
-| `failed to connect to the docker API` | Docker Desktop isn't running. Start it and wait for *Engine running*. |
-| `port is already allocated` | Port 8000 is taken. Stop the other app, or change `"8000:8000"` to `"8001:8000"` in `docker-compose.yml`. |
-| `make: command not found` | Normal on Windows; use the `docker compose` commands above. |
+| `failed to connect to the docker API` | Docker Desktop isn't running. Use the launcher, which starts it, or open Docker Desktop and wait for *Engine running*. |
+| Docker Desktop won't start (WSL error) | Restart Docker Desktop, or run the launcher with `-Mode python` / `--python`. |
+| `port is already allocated` | Port 8000 is taken. Use the launcher (it picks a free port), or run `CALLAUDIT_PORT=8001 docker compose up --build` (PowerShell: `$env:CALLAUDIT_PORT=8001` first). |
+| `make: command not found` | Normal on Windows; use the launcher or the `docker compose` commands above. |
+| Launcher asks to install Python | No Docker and no Python 3.12–3.14 was found. Answer `Y`, or install Docker Desktop or Python 3.13 yourself and run it again. |
 | PowerShell won't activate the venv | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. |
 | `No module named src.callaudit` | Run commands from the repository root. |
+
 </details>
 
 ## The dashboard
@@ -177,6 +226,8 @@ flowchart LR
 | `synth/` | Synthetic calls with ground truth; paraphrase family "c" is never used for training |
 | `web/` | Dashboard: vanilla JS and SVG, no build step |
 | `tests/` | Rules, detectors, invariants (Hypothesis), hand-written calls, API, quality gate |
+| `run.cmd`, `run.ps1`, `run.sh` | Launchers: Docker if available (starting Docker Desktop if needed), otherwise a local Python setup |
+| `Dockerfile`, `docker-compose.yml`, `requirements.txt` | Pinned image and the exact version of every dependency, used by both Docker and the launchers |
 
 ## Design decisions
 
@@ -223,4 +274,5 @@ Call format, one per line in a `.jsonl` file:
 
 This call fails with `RECORDING_NOTICE_MISSING`. Audit a file from the command line with
 `python -m src.callaudit audit calls.jsonl --out verdicts.jsonl`.
+
 </details>

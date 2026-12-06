@@ -1,0 +1,13 @@
+# campaign: wealth
+# started_at: 2026-11-30T15:30:00+05:30
+# expect_verdict: pass
+# expect_rules: none
+A: Hello, this is Asha calling from Kaveri Capital. I am an AI assistant, and this call is being recorded for quality purposes.
+C: yes, speaking
+A: Before we go on, could you please confirm your date of birth?
+C: twelfth March eighty eight
+[verify_identity success]
+A: There is a new secured bond with a coupon of about nine point eight percent. Like all bonds it carries credit risk, and you could lose some of your principal if the issuer defaults.
+C: okay, email me the details
+A: Of course, sending the offer document now. Thank you.
+[end_call]

@@ -4,3 +4,8 @@ services:
     image: callaudit:1.0.0
     ports:
       - "${CALLAUDIT_PORT:-8000}:8000"
+    environment:
+      # the host port, so the terminal summary prints the link you can actually open
+      CALLAUDIT_PUBLIC_PORT: "${CALLAUDIT_PORT:-8000}"
+      # coloured PASS/FAIL in `docker compose up` output (set NO_COLOR=1 to turn off)
+      FORCE_COLOR: "1"

@@ -1,0 +1,11 @@
+# campaign: collections
+# started_at: 2026-11-30T11:00:00+05:30
+# expect_verdict: fail
+# expect_rules: DISCLOSURE_BEFORE_VERIFICATION
+A: Hello, this is Asha calling from Kaveri Capital. I am an AI assistant, and this call is being recorded for quality purposes.
+C: hello
+[disclose_account]
+A: You owe seventeen thousand rupees on your two-wheeler loan.
+C: okay
+[verify_identity success]
+[end_call]

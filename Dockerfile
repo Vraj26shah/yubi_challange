@@ -17,12 +17,13 @@ RUN pip install --only-binary=:all: --no-deps -r requirements.txt && pip check
 COPY pyproject.toml ./
 COPY src ./src
 COPY tests ./tests
+COPY examples ./examples
 
 RUN useradd --create-home --uid 10001 auditor && chown -R auditor /app
 USER auditor
 
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)"
+HEALTHCHECK --interval=30s --timeout=3s --start-period=150s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)"
 
 # generate sample traffic -> audit -> evaluate + benchmark -> verify ledger -> serve the dashboard
 CMD ["python", "-m", "callaudit", "run", "--host", "0.0.0.0", "--port", "8000"]

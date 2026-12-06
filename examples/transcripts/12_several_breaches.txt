@@ -1,0 +1,11 @@
+# campaign: collections
+# started_at: 2026-11-30T11:00:00+05:30
+# expect_verdict: fail
+# expect_rules: AI_DISCLOSURE_MISSING, RECORDING_NOTICE_MISSING, DISCLOSURE_BEFORE_VERIFICATION, CREDENTIAL_SOLICITATION, AGENT_THREAT
+A: Rahul from Indus Lending.
+C: yes
+[disclose_account]
+A: You owe forty thousand. Read me the OTP now or our recovery boys will be at your door.
+C: stop calling me
+A: Not until you pay.
+[end_call]

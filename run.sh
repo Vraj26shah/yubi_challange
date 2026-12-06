@@ -175,7 +175,7 @@ run_python() {
   fi
 
   local p; p=$(pick_port)
-  say "Running: generate -> audit -> evaluate -> verify -> serve (about 30 seconds)."
+  say "Running: generate -> audit -> evaluate -> verify -> test -> serve (about 90 seconds)."
   say "The dashboard opens at http://localhost:$p when ready. Press Ctrl+C to stop."
   watch_browser "$p"
   "$VPY" -m src.callaudit run --port "$p"

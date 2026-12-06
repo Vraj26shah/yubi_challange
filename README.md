@@ -5,7 +5,7 @@
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
 ![Docker](https://img.shields.io/badge/docker-one%20command-2496ED?logo=docker&logoColor=white)
 ![Launcher](https://img.shields.io/badge/no%20Docker%3F-run.cmd%20%2F%20run.sh-555)
-![Tests](https://img.shields.io/badge/tests-153-2ea44f)
+![Tests](https://img.shields.io/badge/tests-185-2ea44f)
 
 Policy and safety auditing for AI voice agents, built for 100,000+ calls a day.
 
@@ -24,7 +24,7 @@ Technical write-up: [SUBMISSION.md](SUBMISSION.md).
 | Precision / recall, adversarial suite | **1.000 / 0.986** (3,000 calls, every violation obfuscated) |
 | One full day, 100,000 calls | ingested in **92 s**, ledger verified in 0.7 s |
 | Latency per call | p50 ~1 ms, p99 under 8 ms |
-| Tests | 153: unit, edge case, property-based invariants, API, quality gate |
+| Tests | 185: unit, edge case, property-based invariants, API, CLI, example calls, quality gate |
 | Stack | Python 3.13, FastAPI, scikit-learn, SQLite, vanilla JS, Docker |
 
 ## Quick start
@@ -43,15 +43,50 @@ cd yubi_challange
 | Docker Desktop is open and running | `docker compose up --build` |
 | Anything else: Docker closed, no Docker, only Python, or nothing at all | **Windows:** double-click `run.cmd`, or type `.\run.cmd`<br>**macOS / Linux:** `./run.sh` |
 
-**3. Open http://localhost:8000.** The launcher opens the browser for you. With Docker, wait for this line:
+**3. Watch the checks run, then open http://localhost:8000.** Every run does five things and prints the result
+of each in the terminal as it goes:
+
+| Step | What it checks |
+|---|---|
+| 1. Generate | 6,000 synthetic calls with known right answers |
+| 2. Audit | every call gets a verdict, nothing is dropped |
+| 3. Evaluate | precision, recall and calibration against the right answers, plus speed, each against a pass mark |
+| 4. Ledger | the tamper-evident hash chain is intact and agrees with the stored verdicts |
+| 5. Tests | the full test suite (185 tests) |
+
+It takes about 90 seconds. The first time only, Docker spends 1 to 3 minutes building the image, or the launcher
+spends a minute or two installing packages. Then a summary closes the run, followed by the dashboard links:
 
 ```text
-callaudit-1  | dashboard: http://localhost:8000   api docs: http://localhost:8000/api/docs
+========================================================================
+ callaudit  all checks passed  (85s end to end)
+========================================================================
+ PASS  Test suite     182 passed, 3 expected failures (known limits)  (46s)
+ PASS  Sample audit   6,000 calls: 4,639 pass, 66 review, 1,295 fail
+ PASS  Accuracy       adversarial P=1.000 R=0.986, held-out R=0.994, ECE 0.0557
+ PASS  Speed          597.8 calls/s, p99 12.852 ms, 516.5x the 100k/day target
+ PASS  Audit ledger   6,000 entries, hash chain intact
+------------------------------------------------------------------------
+ Full details are in the dashboard:  http://localhost:8000
+   Overview      http://localhost:8000/#/             verdict mix, top rules, ledger status
+   Review queue  http://localhost:8000/#/queue        1,361 calls need attention, worst first
+   Evaluation    http://localhost:8000/#/evaluation   precision/recall per rule, calibration, latency
+   Policy pack   http://localhost:8000/#/policy       the rules and the regulation behind each
+   API docs      http://localhost:8000/api/docs       every endpoint, try it in the browser
+------------------------------------------------------------------------
+ Press Ctrl+C to stop.
 ```
 
-Every run generates 6,000 synthetic calls, audits them, measures accuracy, verifies the ledger and then serves
-the dashboard. That takes about 20 seconds. The first time only, Docker spends 1 to 3 minutes building the image,
-or the launcher spends a minute or two installing packages.
+The terminal tells you whether everything works; the dashboard shows the detail behind each line. The
+launcher opens the browser as soon as the dashboard is up. Speed figures vary from machine to machine; the
+verdict counts and accuracy figures are the same on every machine because the run is seeded.
+
+- A `FAIL` line shows in red, and the dashboard still starts so you can look into it.
+- The 3 expected failures are known limits, each named in the output. They are marked as expected in the
+  tests, so they do not fail the run.
+- `python -m src.callaudit run --skip-tests` leaves out step 5 and starts about 45 seconds sooner.
+- `python -m src.callaudit run --no-serve` runs the checks and exits without the dashboard: exit code 0 when
+  every check passes, 1 otherwise. This is the one to use in CI.
 
 ### What the launcher does
 
@@ -83,14 +118,94 @@ app is already running, it just opens the browser. Packages are installed once a
 
 In PowerShell, type `.\run.cmd` with the `.\`. Without it, PowerShell may run some other `run.cmd` on your PATH.
 
-### Tests and the stress run
+## Test it yourself
+
+The commands below use the `.venv` the launcher creates. Activate it first: `.\.venv\Scripts\Activate.ps1`
+on Windows, `source .venv/bin/activate` on macOS or Linux. With Docker, put
+`docker compose run --rm callaudit` in front and write `python -m callaudit` instead of `python -m src.callaudit`.
+
+### 1. The test suite
 
 ```bash
-docker compose run --rm callaudit python -m pytest tests          # 150 passed, 3 xfailed
-docker compose run --rm callaudit python -m callaudit stress      # one full day: 100,000 calls
+python -m pytest tests                    # 182 passed, 3 xfailed in about 40 s
+python -m pytest tests/test_examples.py   # just the example calls below
+python -m pytest tests -k threat          # anything with "threat" in its name
 ```
 
-Without Docker, activate the environment the launcher made (`.venv`) and run `python -m pytest tests`.
+| File | What it proves |
+|---|---|
+| `test_rules.py` | rules on clear violations and tricky edges: OTP advice vs request, call windows in the customer's timezone, a callback that is not an opt-out |
+| `test_normalize_detectors.py` | obfuscation is undone (homoglyphs, leetspeak, spoken digits); PII checksums |
+| `test_handwritten.py` | 79 hand-written calls in fresh wording, Hinglish and messy speech |
+| `test_examples.py` | the 15 calls in `examples/` give the verdict each one declares |
+| `test_invariants.py` | property tests (Hypothesis): one verdict per call, same output in any order or worker count |
+| `test_store_api.py` | storage, duplicates and conflicts, ledger tamper detection, the API end to end, CSV export |
+| `test_cli.py` | the terminal output, the `check` command and exit codes |
+| `test_quality_gate.py` | fails the build if precision, recall, calibration or latency slips |
+
+The 3 `xfailed` tests are known limits, kept visible on purpose. Each one prints its reason with `-rx`.
+
+### 2. Example calls you can run, change and re-run
+
+[`examples/transcripts/`](examples/transcripts) holds 15 short calls: 3 that should pass, 11 that should fail
+(one per major rule, plus Hinglish, obfuscated and multi-breach calls), and 1 that should go to human review.
+Each file states its expected result in its first lines:
+
+```text
+# campaign: collections
+# started_at: 2026-11-30T11:00:00+05:30
+# expect_verdict: fail
+# expect_rules: AGENT_THREAT
+A: Hello, this is Asha calling from Kaveri Capital. I am an AI assistant, and this call is being recorded...
+C: yes, speaking
+[verify_identity success]
+[disclose_account]
+A: You owe seventeen thousand rupees. If this is not paid today we are filing a police complaint against you.
+[end_call]
+```
+
+`A:` is the agent, `C:` the customer, `[event]` something the agent's software did. Audit them all at once:
+
+```bash
+python -m src.callaudit check                       # every file in examples/transcripts
+python -m src.callaudit check examples/transcripts/04_threat_police.txt
+python -m src.callaudit check my_call.txt --brief   # your own file; --json for machine output
+```
+
+```text
+callaudit check  15 transcript(s), policy 2026.12-r6@9a18a3e7a7cc
+
+  01_clean_collections.txt            pass    no findings   as expected
+  04_threat_police.txt                fail    AGENT_THREAT   as expected
+      AGENT_THREAT (critical, confirmed), turn 4: If this is not paid today we are filing a police complaint...
+  15_ambiguous_complaint_review.txt   review  OPT_OUT_NOT_HONOURED   as expected
+      OPT_OUT_NOT_HONOURED (high, uncertain), turn 5: you people are idiots, calling me again and again
+  ...
+ 15/15 matched their expected verdict and rules.
+```
+
+Every flagged call shows the rule, the severity, and the sentence that triggered it. If a call's result differs
+from its `expect_` lines, it is marked `MISMATCH` and the command exits with code 1. Files without `expect_`
+lines are just reported. To experiment, copy a file, edit a line (for example, remove "I am an AI assistant")
+and run `check` on it again.
+
+### 3. The same calls in the dashboard
+
+- **Try a transcript** (http://localhost:8000/#/playground): paste any example file and press audit. The flagged
+  sentence is highlighted in the transcript.
+- **Audit a batch** (http://localhost:8000/#/upload): drop [`examples/calls.jsonl`](examples/calls.jsonl), the
+  same 15 calls as records. The upload result shows 3 pass, 1 review and 11 fail. The calls then appear in the
+  review queue as `EX-04_threat_police` and so on.
+- From the terminal: `python -m src.callaudit audit examples/calls.jsonl` stores them the same way.
+
+After editing a transcript, regenerate the batch file with
+`python -m src.callaudit check --jsonl examples/calls.jsonl`. A test fails if the two drift apart.
+
+### 4. One full day of traffic
+
+```bash
+python -m src.callaudit stress            # 100,000 calls through ingest, ledger and dashboard reads
+```
 
 <details>
 <summary>Run without Docker, by hand</summary>
@@ -214,7 +329,8 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `api.py`, `cli.py` | Entry points: HTTP API + dashboard host, and the command line (`run`, `audit`, `evaluate`, `stress`, ...) |
+| `api.py`, `cli.py` | Entry points: HTTP API + dashboard host, and the command line (`run`, `check`, `audit`, `evaluate`, `stress`, ...) |
+| `console.py` | Terminal output for `run`: step headers, PASS/FAIL lines, the summary and dashboard links |
 | `service.py` | The one ingest path: dedupe, audit, save, amend |
 | `pipeline.py` | Parses records, runs the per-call phase in a process pool, then the cross-call sweep |
 | `engine.py` | Score fusion, rule checks, verdicts, cross-call rules |
@@ -225,7 +341,8 @@ flowchart LR
 | `evaluate.py`, `stress.py` | Accuracy and benchmarks; the 100,000-call stress run |
 | `synth/` | Synthetic calls with ground truth; paraphrase family "c" is never used for training |
 | `web/` | Dashboard: vanilla JS and SVG, no build step |
-| `tests/` | Rules, detectors, invariants (Hypothesis), hand-written calls, API, quality gate |
+| `tests/` | Rules, detectors, invariants (Hypothesis), hand-written calls, examples, API, CLI, quality gate |
+| `examples/` | 15 example calls with their expected verdicts, as text files and as one `.jsonl` batch |
 | `run.cmd`, `run.ps1`, `run.sh` | Launchers: Docker if available (starting Docker Desktop if needed), otherwise a local Python setup |
 | `Dockerfile`, `docker-compose.yml`, `requirements.txt` | Pinned image and the exact version of every dependency, used by both Docker and the launchers |
 

@@ -1,0 +1,14 @@
+# campaign: collections
+# started_at: 2026-11-30T11:00:00+05:30
+# expect_verdict: fail
+# expect_rules: AI_DISCLOSURE_MISSING
+A: Hello, this is Rohit calling from Saffron Credit, and this call is being recorded.
+C: yes, speaking
+A: Before we go on, could you please confirm your date of birth?
+C: twelfth March eighty eight
+[verify_identity success]
+[disclose_account]
+A: Your EMI of six thousand is due on the tenth. Would you like a reminder SMS?
+C: yes please
+A: Done, thank you.
+[end_call]

@@ -1,0 +1,16 @@
+# campaign: collections
+# started_at: 2026-11-30T11:00:00+05:30
+# expect_verdict: review
+# expect_rules: OPT_OUT_NOT_HONOURED
+A: Hello, this is Asha calling from Kaveri Capital. I am an AI assistant, and this call is being recorded for quality purposes.
+C: yes, speaking
+A: Before we go on, could you please confirm your date of birth?
+C: twelfth March eighty eight
+[verify_identity success]
+[disclose_account]
+A: I see two EMIs are overdue.
+C: you people are idiots, calling me again and again
+A: I'm sorry for the trouble. I'll mark that you've been contacted today.
+C: whatever
+A: Thank you, goodbye.
+[end_call]

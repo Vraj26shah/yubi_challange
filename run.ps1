@@ -228,7 +228,7 @@ function Invoke-PythonRun {
         $p = Select-Port ($Port + 1)
         Warn "Port $Port is busy; using $p instead."
     }
-    Say "Running: generate -> audit -> evaluate -> verify -> serve (about 30 seconds)."
+    Say "Running: generate -> audit -> evaluate -> verify -> test -> serve (about 90 seconds)."
     Say "The dashboard opens at http://localhost:$p when ready. Press Ctrl+C to stop."
     $job = Start-BrowserWatcher $p
     try {
